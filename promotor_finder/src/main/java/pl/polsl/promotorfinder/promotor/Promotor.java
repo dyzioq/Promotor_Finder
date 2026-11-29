@@ -1,0 +1,59 @@
+package pl.polsl.promotorfinder.promotor;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "promotorzy")
+public class Promotor {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String tytul;
+    private String imie;
+    private String nazwisko;
+    private String katedra;
+
+    @Column(unique = true)
+    private String email;
+
+    private int inzWolne;
+    private int inzWszystkie;
+    private int mgrWolne;
+    private int mgrWszystkie;
+
+    public Promotor() {
+    }
+
+    // Gettery i settery (jeśli masz już je w swojej klasie, zostaw je bez zmian)
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getTytul() { return tytul; }
+    public void setTytul(String tytul) { this.tytul = tytul; }
+
+    public String getImie() { return imie; }
+    public void setImie(String imie) { this.imie = imie; }
+
+    public String getNazwisko() { return nazwisko; }
+    public void setNazwisko(String nazwisko) { this.nazwisko = nazwisko; }
+
+    public String getKatedra() { return katedra; }
+    public void setKatedra(String katedra) { this.katedra = katedra; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+
+    public int getInzWolne() { return inzWolne; }
+    public void setInzWolne(int inzWolne) { this.inzWolne = inzWolne; }
+
+    public int getInzWszystkie() { return inzWszystkie; }
+    public void setInzWszystkie(int inzWszystkie) { this.inzWszystkie = inzWszystkie; }
+
+    public int getMgrWolne() { return mgrWolne; }
+    public void setMgrWolne(int mgrWolne) { this.mgrWolne = mgrWolne; }
+
+    public int getMgrWszystkie() { return mgrWszystkie; }
+    public void setMgrWszystkie(int mgrWszystkie) { this.mgrWszystkie = mgrWszystkie; }
+}

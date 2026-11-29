@@ -1,0 +1,64 @@
+package pl.polsl.promotorfinder.promotor;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "tematy")
+public class Temat {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String tytul;
+
+    @Column(length = 1000)
+    private String opis;
+
+    private String stopien; // "inż" lub "mgr"
+    private boolean grupowy = true;
+    private int minOsob = 1;
+    private int maxOsob = 1;
+    private boolean zarezerwowany = false;
+    private String zarezerwowanyDlaEmail;
+    private int liczbaChetnych = 0;
+
+    @ManyToOne
+    @JoinColumn(name = "promotor_id", nullable = false)
+    private Promotor promotor;
+
+    public Temat() {}
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getTytul() { return tytul; }
+    public void setTytul(String tytul) { this.tytul = tytul; }
+
+    public String getOpis() { return opis; }
+    public void setOpis(String opis) { this.opis = opis; }
+
+    public String getStopien() { return stopien; }
+    public void setStopien(String stopien) { this.stopien = stopien; }
+
+    public boolean isGrupowy() { return grupowy; }
+    public void setGrupowy(boolean grupowy) { this.grupowy = grupowy; }
+
+    public int getMinOsob() { return minOsob; }
+    public void setMinOsob(int minOsob) { this.minOsob = minOsob; }
+
+    public int getMaxOsob() { return maxOsob; }
+    public void setMaxOsob(int maxOsob) { this.maxOsob = maxOsob; }
+
+    public boolean isZarezerwowany() { return zarezerwowany; }
+    public void setZarezerwowany(boolean zarezerwowany) { this.zarezerwowany = zarezerwowany; }
+
+    public String getZarezerwowanyDlaEmail() { return zarezerwowanyDlaEmail; }
+    public void setZarezerwowanyDlaEmail(String zarezerwowanyDlaEmail) { this.zarezerwowanyDlaEmail = zarezerwowanyDlaEmail; }
+
+    public int getLiczbaChetnych() { return liczbaChetnych; }
+    public void setLiczbaChetnych(int liczbaChetnych) { this.liczbaChetnych = liczbaChetnych; }
+
+    public Promotor getPromotor() { return promotor; }
+    public void setPromotor(Promotor promotor) { this.promotor = promotor; }
+}
