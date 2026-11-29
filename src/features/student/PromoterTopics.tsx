@@ -1,17 +1,52 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { MOCK_PROMOTERS, MOCK_TOPICS, CURRENT_STUDENT } from "./mockData";
-import type { Topic } from "./mockData";
 import { useStudent } from "./StudentContext";
 import type { PromoterRequest } from "./StudentContext";
+
+interface Promotor {
+    id: number;
+    tytul: string;
+    imie: string;
+    nazwisko: string;
+    katedra: string;
+    email: string;
+    inzWolne: number;
+    inzWszystkie: number;
+    mgrWolne: number;
+    mgrWszystkie: number;
+}
+
+interface Temat {
+    id: number;
+    tytul: string;
+    opis: string;
+    stopien: "inż" | "mgr";
+    grupowy: boolean;
+    minOsob: number;
+    maxOsob: number;
+    zarezerwowany: boolean;
+    zarezerwowanyDlaEmail?: string | null;
+    liczbaChetnych: number;
+}
 
 export default function PromoterTopics() {
     const { promoterId } = useParams();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
 
-    const { group, selectedTopicId, selectTopic, cancelTopicSelection, sendRequest, requests } =
-        useStudent();
+    const {
+        currentStudent,
+        group,
+        selectedTopicId,
+        selectTopic,
+        cancelTopicSelection,
+        sendRequest,
+        requests,
+    } = useStudent();
+
+    const [promoter, setPromoter] = useState<Promotor | null>(null);
+    const [topics, setTopics] = useState<Temat[]>([]);
+    const [loading, setLoading] = useState(true);
 
     const [requestFormTopicId, setRequestFormTopicId] = useState<number | "new" | null>(null);
     const [requestType, setRequestType] =
@@ -20,8 +55,44 @@ export default function PromoterTopics() {
 
     const studentDegree = (searchParams.get("degree") as "inż" | "mgr") || "inż";
     const id = Number(promoterId);
-    const promoter = MOCK_PROMOTERS.find((p) => p.id === id);
-    const topics = MOCK_TOPICS.filter((t) => t.promoterId === id && t.degreeType === studentDegree);
+
+    useEffect(() => {
+        if (!id) {
+            setLoading(false);
+            return;
+        }
+
+        setLoading(true);
+
+        Promise.all([
+            fetch(`http://localhost:8080/api/promotorzy/${id}`).then((res) =>
+                res.ok ? res.json() : null
+            ),
+            fetch(
+                `http://localhost:8080/api/tematy/promotor/${id}?stopien=${encodeURIComponent(
+                    studentDegree
+                )}`
+            ).then((res) => (res.ok ? res.json() : [])),
+        ])
+            .then(([promoterData, topicsData]: [Promotor | null, Temat[]]) => {
+                setPromoter(promoterData);
+                setTopics(topicsData);
+                setLoading(false);
+            })
+            .catch(() => {
+                setPromoter(null);
+                setTopics([]);
+                setLoading(false);
+            });
+    }, [id, studentDegree]);
+
+    if (loading) {
+        return (
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center">
+                <p className="text-slate-500 text-sm">Ładowanie danych promotora i tematów...</p>
+            </div>
+        );
+    }
 
     if (!promoter) {
         return (
@@ -37,18 +108,21 @@ export default function PromoterTopics() {
         );
     }
 
-    const getEnrollmentStatus = (topic: Topic): { canEnroll: boolean; reason?: string } => {
-        const isReservedForMe = topic.isReserved && topic.reservedForEmail === CURRENT_STUDENT.email;
+    const getEnrollmentStatus = (topic: Temat): { canEnroll: boolean; reason?: string } => {
+        const isReservedForMe =
+            topic.zarezerwowany &&
+            Boolean(currentStudent?.email) &&
+            topic.zarezerwowanyDlaEmail === currentStudent?.email;
 
-        if (topic.isReserved && !isReservedForMe) {
+        if (topic.zarezerwowany && !isReservedForMe) {
             return { canEnroll: false, reason: "Temat jest zarezerwowany dla innego studenta/grupy." };
         }
 
-        if (topic.isGroup) {
+        if (topic.grupowy) {
             if (!group) {
                 return { canEnroll: false, reason: "Ten temat wymaga utworzenia grupy projektowej." };
             }
-            const currentMember = group.members.find((m) => m.id === CURRENT_STUDENT.id);
+            const currentMember = group.members.find((m) => m.id === currentStudent?.id);
             if (!currentMember?.isLeader) {
                 return { canEnroll: false, reason: "Tylko lider może zapisać grupę na temat." };
             }
@@ -58,10 +132,10 @@ export default function PromoterTopics() {
                     reason: "Najpierw zamknij i zatwierdź skład grupy w zakładce 'Moja Grupa Projektowa'.",
                 };
             }
-            if (group.members.length < topic.minMembers || group.members.length > topic.maxMembers) {
+            if (group.members.length < topic.minOsob || group.members.length > topic.maxOsob) {
                 return {
                     canEnroll: false,
-                    reason: `Liczba osób w grupie (${group.members.length}) nie mieści się w limicie (${topic.minMembers}-${topic.maxMembers}).`,
+                    reason: `Liczba osób w grupie (${group.members.length}) nie mieści się w limicie (${topic.minOsob}-${topic.maxOsob}).`,
                 };
             }
         }
@@ -69,7 +143,7 @@ export default function PromoterTopics() {
         return { canEnroll: true };
     };
 
-    const handleEnroll = (topic: Topic) => {
+    const handleEnroll = (topic: Temat) => {
         if (selectedTopicId && selectedTopicId !== topic.id) {
             const confirmed = confirm(
                 "Masz już wybrany inny temat. Czy chcesz z niego zrezygnować i zapisać się na ten?"
@@ -96,6 +170,7 @@ export default function PromoterTopics() {
     };
 
     const promoterRequests = requests.filter((r) => r.promoterId === promoter.id);
+    const promoterFullName = `${promoter.imie} ${promoter.nazwisko}`;
 
     return (
         <div className="space-y-6">
@@ -110,15 +185,15 @@ export default function PromoterTopics() {
             <header className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-blue-600 p-6 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-                        {promoter.degree}
+                        {promoter.tytul}
                     </p>
-                    <h1 className="text-2xl font-bold text-slate-900 mt-0.5">{promoter.name}</h1>
-                    <p className="text-sm text-slate-600 mt-1">{promoter.department}</p>
+                    <h1 className="text-2xl font-bold text-slate-900 mt-0.5">{promoterFullName}</h1>
+                    <p className="text-sm text-slate-600 mt-1">{promoter.katedra}</p>
                     <div className="flex flex-wrap items-center gap-3 mt-3 text-xs">
                         <span className="text-slate-500">📧 {promoter.email}</span>
                         <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">
-              Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
-            </span>
+                            Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
+                        </span>
                     </div>
                 </div>
 
@@ -175,9 +250,11 @@ export default function PromoterTopics() {
                 {topics.map((topic) => {
                     const isSelectedByMe = selectedTopicId === topic.id;
                     const isReservedForMe =
-                        topic.isReserved && topic.reservedForEmail === CURRENT_STUDENT.email;
+                        topic.zarezerwowany &&
+                        Boolean(currentStudent?.email) &&
+                        topic.zarezerwowanyDlaEmail === currentStudent?.email;
                     const { canEnroll, reason } = getEnrollmentStatus(topic);
-                    const totalApplicants = topic.applicantsCount + (isSelectedByMe ? 1 : 0);
+                    const totalApplicants = topic.liczbaChetnych + (isSelectedByMe ? 1 : 0);
 
                     return (
                         <div
@@ -189,39 +266,44 @@ export default function PromoterTopics() {
                             }`}
                         >
                             <div className="flex flex-wrap items-start justify-between gap-3">
-                                <h3 className="text-lg font-bold text-slate-900">{topic.title}</h3>
+                                <h3 className="text-lg font-bold text-slate-900">{topic.tytul}</h3>
                                 <div className="flex items-center gap-2">
                                     {isSelectedByMe && (
                                         <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">
-                      ✅ Twój wybór
-                    </span>
+                                            ✅ Twój wybór
+                                        </span>
                                     )}
                                     {isReservedForMe && !isSelectedByMe && (
                                         <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">
-                      ⭐ Zarezerwowany dla Ciebie
-                    </span>
+                                            ⭐ Zarezerwowany dla Ciebie
+                                        </span>
                                     )}
                                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                    {topic.isGroup ? `👥 Grupowa (${topic.groupLimit})` : "👤 Indywidualna"}
-                  </span>
+                                        {topic.grupowy
+                                            ? `👥 Grupowa (${topic.minOsob}–${topic.maxOsob} os.)`
+                                            : "👤 Indywidualna"}
+                                    </span>
                                 </div>
                             </div>
 
-                            <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">{topic.description}</p>
+                            <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">{topic.opis}</p>
 
                             <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                <span>
-                  📊 Liczba chętnych: <strong className="text-slate-800">{totalApplicants}</strong>
-                    {totalApplicants > 1 && (
-                        <span className="ml-1.5 text-amber-700 font-medium">(konkurs średnich)</span>
-                    )}
-                </span>
+                                <span>
+                                    📊 Liczba chętnych:{" "}
+                                    <strong className="text-slate-800">{totalApplicants}</strong>
+                                    {totalApplicants > 1 && (
+                                        <span className="ml-1.5 text-amber-700 font-medium">
+                                            (konkurs średnich)
+                                        </span>
+                                    )}
+                                </span>
                             </div>
 
                             {!canEnroll && reason && (
                                 <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center gap-2">
                                     <span>⚠️ {reason}</span>
-                                    {topic.isGroup && (
+                                    {topic.grupowy && (
                                         <button
                                             onClick={() => navigate("/student/group")}
                                             className="font-semibold text-blue-700 underline hover:text-blue-900 cursor-pointer"
@@ -250,11 +332,11 @@ export default function PromoterTopics() {
                                                 : "bg-slate-200 text-slate-400 cursor-not-allowed"
                                         }`}
                                     >
-                                        {topic.isGroup ? "Zapisz grupę na ten temat" : "Wybierz ten temat"}
+                                        {topic.grupowy ? "Zapisz grupę na ten temat" : "Wybierz ten temat"}
                                     </button>
                                 )}
 
-                                {topic.isGroup && (
+                                {topic.grupowy && (
                                     <button
                                         onClick={() => {
                                             setRequestFormTopicId(topic.id);
@@ -279,7 +361,9 @@ export default function PromoterTopics() {
                                         </label>
                                         <select
                                             value={requestType}
-                                            onChange={(e) => setRequestType(e.target.value as PromoterRequest["type"])}
+                                            onChange={(e) =>
+                                                setRequestType(e.target.value as PromoterRequest["type"])
+                                            }
                                             className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                         >
                                             <option value="increase_group_limit">
@@ -334,7 +418,9 @@ export default function PromoterTopics() {
                     <ul className="divide-y divide-slate-100 text-sm">
                         {promoterRequests.map((req) => (
                             <li key={req.id} className="py-2.5 flex gap-3">
-                                <span className="text-xs font-mono text-slate-400 shrink-0">{req.createdAt}</span>
+                                <span className="text-xs font-mono text-slate-400 shrink-0">
+                                    {req.createdAt}
+                                </span>
                                 <span className="text-slate-700">{req.message}</span>
                             </li>
                         ))}

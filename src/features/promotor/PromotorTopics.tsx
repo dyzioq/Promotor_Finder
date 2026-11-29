@@ -1,9 +1,31 @@
-import { useState } from "react";
-import { CURRENT_PROMOTER, INITIAL_PROMOTOR_TOPICS } from "./mockData";
-import type { PromotorTopic } from "./mockData";
+import { useEffect, useState } from "react";
+
+interface Promotor {
+    id: number;
+    tytul: string;
+    imie: string;
+    nazwisko: string;
+    inzWszystkie: number;
+    mgrWszystkie: number;
+}
+
+interface Temat {
+    id: number;
+    tytul: string;
+    opis: string;
+    stopien: "inż" | "mgr";
+    grupowy: boolean;
+    minOsob: number;
+    maxOsob: number;
+    zarezerwowany: boolean;
+    zarezerwowanyDlaEmail?: string | null;
+    liczbaChetnych: number;
+}
 
 export default function PromotorTopics() {
-    const [topics, setTopics] = useState<PromotorTopic[]>(INITIAL_PROMOTOR_TOPICS);
+    const [currentPromoter, setCurrentPromoter] = useState<Promotor | null>(null);
+    const [topics, setTopics] = useState<Temat[]>([]);
+    const [loading, setLoading] = useState(true);
     const [degreeFilter, setDegreeFilter] = useState<"all" | "inż" | "mgr">("all");
     const [isFormOpen, setIsFormOpen] = useState(false);
 
@@ -17,19 +39,41 @@ export default function PromotorTopics() {
     const [isReserved, setIsReserved] = useState(false);
     const [reservedForEmail, setReservedForEmail] = useState("");
 
-    const inzCount = topics.filter((t) => t.degreeType === "inż").length;
-    const mgrCount = topics.filter((t) => t.degreeType === "mgr").length;
+    useEffect(() => {
+        fetch("http://localhost:8080/api/promotorzy")
+            .then((res) => res.json())
+            .then((promoters: Promotor[]) => {
+                if (promoters.length === 0) {
+                    setLoading(false);
+                    return;
+                }
+                const active = promoters[0];
+                setCurrentPromoter(active);
+                return fetch(`http://localhost:8080/api/tematy/promotor/${active.id}`)
+                    .then((res) => res.json())
+                    .then((data: Temat[]) => {
+                        setTopics(data);
+                        setLoading(false);
+                    });
+            })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const inzLimit = currentPromoter?.inzWszystkie ?? 0;
+    const mgrLimit = currentPromoter?.mgrWszystkie ?? 0;
+
+    const inzCount = topics.filter((t) => t.stopien === "inż").length;
+    const mgrCount = topics.filter((t) => t.stopien === "mgr").length;
 
     const filteredTopics = topics.filter(
-        (t) => degreeFilter === "all" || t.degreeType === degreeFilter
+        (t) => degreeFilter === "all" || t.stopien === degreeFilter
     );
 
-    const handleAddTopic = (e: React.FormEvent) => {
+    const handleAddTopic = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!title.trim() || !description.trim()) return;
+        if (!currentPromoter || !title.trim() || !description.trim()) return;
 
-        const currentLimit =
-            degreeType === "inż" ? CURRENT_PROMOTER.limits.inz : CURRENT_PROMOTER.limits.mgr;
+        const currentLimit = degreeType === "inż" ? inzLimit : mgrLimit;
         const currentUsed = degreeType === "inż" ? inzCount : mgrCount;
 
         if (currentUsed >= currentLimit) {
@@ -46,44 +90,61 @@ export default function PromotorTopics() {
             return;
         }
 
-        const newTopic: PromotorTopic = {
-            id: Date.now(),
-            title: title.trim(),
-            description: description.trim(),
-            degreeType,
-            isGroup,
-            minMembers: isGroup ? minMembers : 1,
-            maxMembers: isGroup ? maxMembers : 1,
-            isReserved,
-            reservedForEmail: isReserved ? reservedForEmail.trim() : undefined,
-            applicantsCount: 0,
+        const payload = {
+            tytul: title.trim(),
+            opis: description.trim(),
+            stopien: degreeType,
+            grupowy: isGroup,
+            minOsob: isGroup ? minMembers : 1,
+            maxOsob: isGroup ? maxMembers : 1,
+            zarezerwowany: isReserved,
+            zarezerwowanyDlaEmail: isReserved ? reservedForEmail.trim() : null,
+            liczbaChetnych: 0,
         };
 
-        setTopics((prev) => [newTopic, ...prev]);
-
-        // Reset formularza
-        setTitle("");
-        setDescription("");
-        setIsReserved(false);
-        setReservedForEmail("");
-        setIsFormOpen(false);
-    };
-
-    const handleDeleteTopic = (id: number) => {
-        if (!confirm("Czy na pewno chcesz usunąć ten temat?")) return;
-        setTopics((prev) => prev.filter((t) => t.id !== id));
-    };
-
-    const handleReleaseReservation = (id: number) => {
-        setTopics((prev) =>
-            prev.map((t) =>
-                t.id === id ? { ...t, isReserved: false, reservedForEmail: undefined } : t
-            )
+        const res = await fetch(
+            `http://localhost:8080/api/tematy/promotor/${currentPromoter.id}`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            }
         );
+
+        if (res.ok) {
+            const savedTopic: Temat = await res.json();
+            setTopics((prev) => [savedTopic, ...prev]);
+
+            setTitle("");
+            setDescription("");
+            setIsReserved(false);
+            setReservedForEmail("");
+            setIsFormOpen(false);
+        }
+    };
+
+    const handleDeleteTopic = async (id: number) => {
+        if (!confirm("Czy na pewno chcesz usunąć ten temat?")) return;
+        const res = await fetch(`http://localhost:8080/api/tematy/${id}`, {
+            method: "DELETE",
+        });
+        if (res.ok) {
+            setTopics((prev) => prev.filter((t) => t.id !== id));
+        }
+    };
+
+    const handleReleaseReservation = async (id: number) => {
+        const res = await fetch(`http://localhost:8080/api/tematy/${id}/zwolnij`, {
+            method: "PATCH",
+        });
+        if (res.ok) {
+            const updated: Temat = await res.json();
+            setTopics((prev) => prev.map((t) => (t.id === id ? updated : t)));
+        }
     };
 
     const renderProgress = (used: number, limit: number) => {
-        const percent = Math.min(100, Math.round((used / limit) * 100));
+        const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
         const isFull = used >= limit;
         return (
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2">
@@ -97,6 +158,14 @@ export default function PromotorTopics() {
         );
     };
 
+    if (loading) {
+        return (
+            <div className="text-center py-12 bg-white rounded-xl border border-slate-200">
+                <p className="text-slate-500 text-sm">Ładowanie tematów z bazy danych...</p>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6">
             {/* Nagłówek i przycisk dodawania */}
@@ -104,7 +173,9 @@ export default function PromotorTopics() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Moje Tematy i Limity</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Dodawaj tematy prac dyplomowych, zarządzaj rezerwacjami oraz kontroluj przydzielone limity.
+                        {currentPromoter
+                            ? `Zalogowany jako: ${currentPromoter.tytul} ${currentPromoter.imie} ${currentPromoter.nazwisko}`
+                            : "Dodawaj tematy prac dyplomowych, zarządzaj rezerwacjami oraz kontroluj przydzielone limity."}
                     </p>
                 </div>
 
@@ -120,26 +191,26 @@ export default function PromotorTopics() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
                     <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-600">
-              Prace Inżynierskie (I stopień)
-            </span>
+                        <span className="text-sm font-medium text-slate-600">
+                            Prace Inżynierskie (I stopień)
+                        </span>
                         <span className="text-sm font-bold text-slate-900">
-              {inzCount} / {CURRENT_PROMOTER.limits.inz}
-            </span>
+                            {inzCount} / {inzLimit}
+                        </span>
                     </div>
-                    {renderProgress(inzCount, CURRENT_PROMOTER.limits.inz)}
+                    {renderProgress(inzCount, inzLimit)}
                 </div>
 
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
                     <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-600">
-              Prace Magisterskie (II stopień)
-            </span>
+                        <span className="text-sm font-medium text-slate-600">
+                            Prace Magisterskie (II stopień)
+                        </span>
                         <span className="text-sm font-bold text-slate-900">
-              {mgrCount} / {CURRENT_PROMOTER.limits.mgr}
-            </span>
+                            {mgrCount} / {mgrLimit}
+                        </span>
                     </div>
-                    {renderProgress(mgrCount, CURRENT_PROMOTER.limits.mgr)}
+                    {renderProgress(mgrCount, mgrLimit)}
                 </div>
             </div>
 
@@ -314,45 +385,45 @@ export default function PromotorTopics() {
                         className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3"
                     >
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                            <h3 className="text-base font-bold text-slate-900">{topic.title}</h3>
+                            <h3 className="text-base font-bold text-slate-900">{topic.tytul}</h3>
                             <div className="flex flex-wrap items-center gap-2">
-                <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                        topic.degreeType === "inż"
-                            ? "bg-blue-50 text-blue-700"
-                            : "bg-purple-50 text-purple-700"
-                    }`}
-                >
-                  {topic.degreeType === "inż" ? "Inżynierska" : "Magisterska"}
-                </span>
+                                <span
+                                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                        topic.stopien === "inż"
+                                            ? "bg-blue-50 text-blue-700"
+                                            : "bg-purple-50 text-purple-700"
+                                    }`}
+                                >
+                                    {topic.stopien === "inż" ? "Inżynierska" : "Magisterska"}
+                                </span>
                                 <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                  {topic.isGroup
-                      ? `👥 ${topic.minMembers}–${topic.maxMembers} osoby`
-                      : "👤 Indywidualna"}
-                </span>
+                                    {topic.grupowy
+                                        ? `👥 ${topic.minOsob}–${topic.maxOsob} osoby`
+                                        : "👤 Indywidualna"}
+                                </span>
                             </div>
                         </div>
 
-                        <p className="text-sm text-slate-600 leading-relaxed">{topic.description}</p>
+                        <p className="text-sm text-slate-600 leading-relaxed">{topic.opis}</p>
 
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
                             <div className="flex flex-wrap items-center gap-4">
-                <span className="text-slate-500">
-                  📊 Chętnych: <strong className="text-slate-800">{topic.applicantsCount}</strong>
-                </span>
-                                {topic.isReserved ? (
+                                <span className="text-slate-500">
+                                    📊 Chętnych: <strong className="text-slate-800">{topic.liczbaChetnych}</strong>
+                                </span>
+                                {topic.zarezerwowany ? (
                                     <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">
-                    🔒 Zarezerwowany dla: {topic.reservedForEmail}
-                  </span>
+                                        🔒 Zarezerwowany dla: {topic.zarezerwowanyDlaEmail}
+                                    </span>
                                 ) : (
                                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                    🔓 Otwarty dla studentów
-                  </span>
+                                        🔓 Otwarty dla studentów
+                                    </span>
                                 )}
                             </div>
 
                             <div className="flex items-center gap-2">
-                                {topic.isReserved && (
+                                {topic.zarezerwowany && (
                                     <button
                                         onClick={() => handleReleaseReservation(topic.id)}
                                         className="px-3 py-1.5 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-50 font-medium cursor-pointer"

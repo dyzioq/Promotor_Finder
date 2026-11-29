@@ -1,23 +1,75 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MOCK_PROMOTERS, MOCK_TOPICS } from "./mockData";
+
+interface Promotor {
+    id: number;
+    tytul: string;
+    imie: string;
+    nazwisko: string;
+    katedra: string;
+    email: string;
+    inzWolne: number;
+    inzWszystkie: number;
+    mgrWolne: number;
+    mgrWszystkie: number;
+}
 
 export default function StudentPanel() {
     const navigate = useNavigate();
+    const [promoters, setPromoters] = useState<Promotor[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedDepartment, setSelectedDepartment] = useState("all");
     const [studentDegree, setStudentDegree] = useState<"inż" | "mgr">("inż");
 
-    const filteredPromoters = MOCK_PROMOTERS.filter((promoter) => {
+    useEffect(() => {
+        fetch("http://localhost:8080/api/promotorzy")
+            .then((res) => {
+                if (!res.ok) throw new Error("Nie udało się pobrać listy promotorów z serwera.");
+                return res.json();
+            })
+            .then((data: Promotor[]) => {
+                setPromoters(data);
+                setLoading(false);
+            })
+            .catch((err) => {
+                setError(err.message);
+                setLoading(false);
+            });
+    }, []);
+
+    const filteredPromoters = promoters.filter((promoter) => {
+        const fullName = `${promoter.imie} ${promoter.nazwisko}`.toLowerCase();
         const matchesSearch =
-            promoter.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            promoter.degree.toLowerCase().includes(searchTerm.toLowerCase());
+            fullName.includes(searchTerm.toLowerCase()) ||
+            promoter.tytul.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesDept =
-            selectedDepartment === "all" || promoter.department === selectedDepartment;
+            selectedDepartment === "all" || promoter.katedra === selectedDepartment;
         return matchesSearch && matchesDept;
     });
 
-    const departments = Array.from(new Set(MOCK_PROMOTERS.map((p) => p.department)));
+    const departments = Array.from(new Set(promoters.map((p) => p.katedra)));
+
+    if (loading) {
+        return (
+            <div className="text-center py-12 bg-white rounded-xl border border-slate-200">
+                <p className="text-slate-500 text-sm">Ładowanie listy promotorów z bazy danych...</p>
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div className="text-center py-12 bg-red-50 rounded-xl border border-red-200">
+                <p className="text-red-700 text-sm font-medium">{error}</p>
+                <p className="text-red-500 text-xs mt-1">
+                    Sprawdź, czy backend Spring Boot działa na porcie 8080.
+                </p>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -84,17 +136,13 @@ export default function StudentPanel() {
             {/* Siatka kart promotorów */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredPromoters.map((promoter) => {
-                    const promoterDegreeTopics = MOCK_TOPICS.filter(
-                        (t) => t.promoterId === promoter.id && t.degreeType === studentDegree
-                    );
-                    const availableTopicsCount = promoterDegreeTopics.filter((t) => !t.isReserved).length;
+                    const availableCount =
+                        studentDegree === "inż" ? promoter.inzWolne : promoter.mgrWolne;
+                    const totalCount =
+                        studentDegree === "inż" ? promoter.inzWszystkie : promoter.mgrWszystkie;
 
-                    // Inicjały do avatara
-                    const initials = promoter.name
-                        .split(" ")
-                        .map((part) => part[0])
-                        .join("")
-                        .slice(0, 2);
+                    const fullName = `${promoter.imie} ${promoter.nazwisko}`;
+                    const initials = `${promoter.imie?.[0] ?? ""}${promoter.nazwisko?.[0] ?? ""}`.toUpperCase();
 
                     return (
                         <div
@@ -107,27 +155,27 @@ export default function StudentPanel() {
                                         {initials}
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-xs font-medium text-blue-600">{promoter.degree}</p>
-                                        <h3 className="text-base font-bold text-slate-900 truncate">{promoter.name}</h3>
-                                        <p className="text-xs text-slate-500 mt-0.5">{promoter.department}</p>
+                                        <p className="text-xs font-medium text-blue-600">{promoter.tytul}</p>
+                                        <h3 className="text-base font-bold text-slate-900 truncate">{fullName}</h3>
+                                        <p className="text-xs text-slate-500 mt-0.5">{promoter.katedra}</p>
                                     </div>
                                 </div>
 
                                 <p className="text-xs text-slate-400 mt-3 truncate">📧 {promoter.email}</p>
 
                                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-sm">
-                  <span className="text-slate-600">
-                    Tematy ({studentDegree === "inż" ? "inż." : "mgr"}):
-                  </span>
+                                    <span className="text-slate-600">
+                                        Miejsca ({studentDegree === "inż" ? "inż." : "mgr"}):
+                                    </span>
                                     <span
                                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                            availableTopicsCount > 0
+                                            availableCount > 0
                                                 ? "bg-emerald-50 text-emerald-700"
                                                 : "bg-slate-100 text-slate-500"
                                         }`}
                                     >
-                    {availableTopicsCount} wolnych / {promoterDegreeTopics.length}
-                  </span>
+                                        {availableCount} wolnych / {totalCount}
+                                    </span>
                                 </div>
                             </div>
 

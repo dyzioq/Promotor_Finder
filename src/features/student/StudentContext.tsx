@@ -1,7 +1,31 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { CURRENT_STUDENT } from "./mockData";
-import type { ProjectGroup } from "./mockData";
+
+export interface StudentApi {
+    id: number;
+    imie: string;
+    nazwisko: string;
+    email: string;
+    srednia: number;
+}
+
+export interface GroupMember {
+    membershipId: number; // ID rekordu w tabeli czlonkowie_grupy
+    id: number;           // ID studenta z tabeli studenci
+    name: string;
+    email: string;
+    gpa: number;
+    isLeader: boolean;
+    status: "confirmed" | "pending";
+}
+
+export interface ProjectGroup {
+    id: number;
+    name: string;
+    inviteCode: string;
+    isLocked: boolean;
+    members: GroupMember[];
+}
 
 export interface PromoterRequest {
     id: string;
@@ -12,9 +36,45 @@ export interface PromoterRequest {
     createdAt: string;
 }
 
+interface BackendGrupaResponse {
+    grupa: {
+        id: number;
+        nazwa: string;
+        kodZaproszenia: string;
+        zamknieta: boolean;
+    };
+    czlonkowie: {
+        id: number;
+        student: StudentApi;
+        czyLider: boolean;
+        status: "confirmed" | "pending";
+    }[];
+}
+
+export function mapBackendGroup(data: BackendGrupaResponse): ProjectGroup {
+    return {
+        id: data.grupa.id,
+        name: data.grupa.nazwa,
+        inviteCode: data.grupa.kodZaproszenia,
+        isLocked: data.grupa.zamknieta,
+        members: data.czlonkowie.map((c) => ({
+            membershipId: c.id,
+            id: c.student.id,
+            name: `${c.student.imie} ${c.student.nazwisko}`,
+            email: c.student.email,
+            gpa: c.student.srednia,
+            isLeader: c.czyLider,
+            status: c.status,
+        })),
+    };
+}
+
 interface StudentContextType {
+    currentStudent: StudentApi | null;
+    availableStudents: StudentApi[];
     group: ProjectGroup | null;
     setGroup: (group: ProjectGroup | null) => void;
+    loadingGroup: boolean;
     selectedTopicId: number | null;
     selectTopic: (topicId: number) => void;
     cancelTopicSelection: () => void;
@@ -25,26 +85,35 @@ interface StudentContextType {
 const StudentContext = createContext<StudentContextType | undefined>(undefined);
 
 export function StudentProvider({ children }: { children: ReactNode }) {
-    const [group, setGroup] = useState<ProjectGroup | null>({
-        id: "GRP-1",
-        name: "Zespół Inżynierski Alpha",
-        inviteCode: "POLSL-849",
-        isLocked: false,
-        members: [
-            CURRENT_STUDENT,
-            {
-                id: 1002,
-                name: "Marek Zając",
-                email: "marek.zajac@polsl.pl",
-                gpa: 4.2,
-                isLeader: false,
-                status: "pending",
-            },
-        ],
-    });
+    const [currentStudent, setCurrentStudent] = useState<StudentApi | null>(null);
+    const [availableStudents, setAvailableStudents] = useState<StudentApi[]>([]);
+    const [group, setGroup] = useState<ProjectGroup | null>(null);
+    const [loadingGroup, setLoadingGroup] = useState(true);
 
     const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
     const [requests, setRequests] = useState<PromoterRequest[]>([]);
+
+    useEffect(() => {
+        fetch("http://localhost:8080/api/studenci")
+            .then((res) => res.json())
+            .then((students: StudentApi[]) => {
+                setAvailableStudents(students);
+                if (students.length === 0) {
+                    setLoadingGroup(false);
+                    return;
+                }
+                const active = students[0];
+                setCurrentStudent(active);
+
+                return fetch(`http://localhost:8080/api/grupy/student/${active.id}`)
+                    .then((res) => (res.status === 204 || !res.ok ? null : res.json()))
+                    .then((data: BackendGrupaResponse | null) => {
+                        setGroup(data ? mapBackendGroup(data) : null);
+                        setLoadingGroup(false);
+                    });
+            })
+            .catch(() => setLoadingGroup(false));
+    }, []);
 
     const selectTopic = (topicId: number) => {
         setSelectedTopicId(topicId);
@@ -66,8 +135,11 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     return (
         <StudentContext.Provider
             value={{
+                currentStudent,
+                availableStudents,
                 group,
                 setGroup,
+                loadingGroup,
                 selectedTopicId,
                 selectTopic,
                 cancelTopicSelection,
