@@ -66,12 +66,16 @@ System wspomagający i automatyzujący proces wyboru tematów prac dyplomowych (
    npm run build
    
    ```
-5. **Uruchomienie backendu:**
-   ```
-   cd promotor_finder
-   .\mvnw.cmd spring-boot:run 
-   
-   ```
+
+
+5. **Uruchomienie backendu**
+   - Pobierz **JDK 21 (LTS)** z [adoptium.net](https://adoptium.net/).
+   - Pobierz **PostgreSQL 19.0** z [postgresql.org/download](https://www.postgresql.org/download/) (**pgAdmin 4** instaluje się razem z pakietem) i zapamiętaj hasło dla użytkownika `postgres` (domyślny port: `5432`).
+   - Uruchom w terminalu:
+     ```
+     cd backend
+     .\mvnw.cmd spring-boot:run
+     ```
    
 
 ## Mapowanie Etapów i Ról w Systemie
