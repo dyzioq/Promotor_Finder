@@ -1,26 +1,126 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStudent } from "./StudentContext";
-import { MOCK_PROMOTERS, MOCK_TOPICS, CURRENT_STUDENT } from "./mockData";
+
+const API_BASE = "http://localhost:8080/api";
 
 type CardStatus = "draft" | "pending_approval" | "approved";
 
+interface Promotor {
+    id: number;
+    tytul: string;
+    imie: string;
+    nazwisko: string;
+    katedra: string;
+    email: string;
+}
+
+interface Temat {
+    id: number;
+    tytul: string;
+    opis: string;
+    stopien: "inż" | "mgr";
+    grupowy: boolean;
+}
+
+interface BackendZgloszenie {
+    id: number;
+    tematId: number;
+    promotorId: number;
+    studentId: number;
+}
+
 export default function StudentApplicationCard() {
     const navigate = useNavigate();
-    const { selectedTopicId, group } = useStudent();
+    const {
+        currentStudent,
+        selectedTopicId,
+        group,
+        generateApplicationCardPdf,
+    } = useStudent();
 
-    const selectedTopic = MOCK_TOPICS.find((t) => t.id === selectedTopicId);
-    const promoter = MOCK_PROMOTERS.find((p) => p.id === selectedTopic?.promoterId);
+    const [selectedTopic, setSelectedTopic] = useState<Temat | null>(null);
+    const [promoter, setPromoter] = useState<Promotor | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [generatingPdf, setGeneratingPdf] = useState(false);
 
     const [status, setStatus] = useState<CardStatus>("draft");
-    const [titlePl, setTitlePl] = useState(selectedTopic?.title ?? "");
+    const [titlePl, setTitlePl] = useState("");
     const [titleEn, setTitleEn] = useState("");
     const [studyField, setStudyField] = useState("Informatyka");
     const [studyMode, setStudyMode] = useState<"stacjonarne" | "niestacjonarne">("stacjonarne");
-    const [scope, setScope] = useState(selectedTopic?.description ?? "");
+    const [scope, setScope] = useState("");
     const [keywords, setKeywords] = useState("");
 
-    if (!selectedTopic || !promoter) {
+    useEffect(() => {
+        if (!currentStudent || !selectedTopicId) {
+            setSelectedTopic(null);
+            setPromoter(null);
+            setLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        setLoading(true);
+
+        const loadCardData = async () => {
+            try {
+                // 1. Pobierz zgłoszenia studenta, żeby odczytać promotorId dla wybranego tematu
+                const zglRes = await fetch(`${API_BASE}/zgloszenia/student/${currentStudent.id}`);
+                const zgloszenia: BackendZgloszenie[] = zglRes.ok ? await zglRes.json() : [];
+                const matching = [...zgloszenia]
+                    .reverse()
+                    .find((z) => z.tematId === selectedTopicId);
+
+                const promotorId = matching?.promotorId ?? 1;
+
+                // 2. Pobierz dane promotora oraz jego tematy (inż i mgr)
+                const [promRes, inzRes, mgrRes] = await Promise.all([
+                    fetch(`${API_BASE}/promotorzy/${promotorId}`),
+                    fetch(`${API_BASE}/tematy/promotor/${promotorId}?stopien=${encodeURIComponent("inż")}`),
+                    fetch(`${API_BASE}/tematy/promotor/${promotorId}?stopien=mgr`),
+                ]);
+
+                const promData: Promotor | null = promRes.ok ? await promRes.json() : null;
+                const inzTopics: Temat[] = inzRes.ok ? await inzRes.json() : [];
+                const mgrTopics: Temat[] = mgrRes.ok ? await mgrRes.json() : [];
+                const foundTopic =
+                    [...inzTopics, ...mgrTopics].find((t) => t.id === selectedTopicId) ?? null;
+
+                if (!cancelled) {
+                    setPromoter(promData);
+                    setSelectedTopic(foundTopic);
+                    if (foundTopic) {
+                        setTitlePl((prev) => prev || foundTopic.tytul);
+                        setScope((prev) => prev || foundTopic.opis);
+                    }
+                    setLoading(false);
+                }
+            } catch (err) {
+                console.error("Błąd ładowania danych karty zgłoszenia:", err);
+                if (!cancelled) {
+                    setPromoter(null);
+                    setSelectedTopic(null);
+                    setLoading(false);
+                }
+            }
+        };
+
+        loadCardData();
+        return () => {
+            cancelled = true;
+        };
+    }, [currentStudent, selectedTopicId]);
+
+    if (loading) {
+        return (
+            <div className="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 p-8 text-center shadow-xs">
+                <p className="text-sm text-slate-500">Ładowanie danych Karty Zgłoszenia...</p>
+            </div>
+        );
+    }
+
+    if (!selectedTopic || !promoter || !currentStudent) {
         return (
             <div className="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 p-8 text-center space-y-4 shadow-xs">
                 <div className="text-4xl">📄</div>
@@ -40,7 +140,17 @@ export default function StudentApplicationCard() {
     }
 
     const isEditable = status === "draft";
-    const authors = selectedTopic.isGroup && group ? group.members : [CURRENT_STUDENT];
+    const promoterFullName = `${promoter.tytul} ${promoter.imie} ${promoter.nazwisko}`;
+    const authors =
+        selectedTopic.grupowy && group
+            ? group.members
+            : [
+                  {
+                      id: currentStudent.id,
+                      name: `${currentStudent.imie} ${currentStudent.nazwisko}`,
+                      email: currentStudent.email,
+                  },
+              ];
 
     const handleSubmitForApproval = (e: React.FormEvent) => {
         e.preventDefault();
@@ -49,6 +159,23 @@ export default function StudentApplicationCard() {
             return;
         }
         setStatus("pending_approval");
+    };
+
+    const handleGeneratePdf = async () => {
+        setGeneratingPdf(true);
+        try {
+            await generateApplicationCardPdf({
+                promotorId: promoter.id,
+                tytulPracy: `${titlePl}${titleEn ? ` (${titleEn})` : ""}`,
+                typPracy: selectedTopic.stopien === "inż" ? "INZYNIERSKA" : "MAGISTERSKA",
+                kierunek: `${studyField} (${studyMode})`,
+                promotorNazwa: promoterFullName,
+                autorzy: authors.map((a) => `${a.name} (${a.email})`).join(", "),
+                zakresPracy: `${scope}${keywords ? `\nSłowa kluczowe: ${keywords}` : ""}`,
+            });
+        } finally {
+            setGeneratingPdf(false);
+        }
     };
 
     const inputClass =
@@ -101,10 +228,11 @@ export default function StudentApplicationCard() {
                     {status === "approved" && (
                         <button
                             type="button"
-                            onClick={() => window.print()}
-                            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
+                            disabled={generatingPdf}
+                            onClick={handleGeneratePdf}
+                            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-semibold cursor-pointer"
                         >
-                            🖨️ Generuj / Zapisz PDF
+                            {generatingPdf ? "Generowanie PDF..." : "🖨️ Generuj / Zapisz PDF"}
                         </button>
                     )}
                 </div>
@@ -122,7 +250,7 @@ export default function StudentApplicationCard() {
                     <p className="text-sm text-slate-600 mt-1">
                         Politechnika Śląska – Stopień:{" "}
                         <strong className="text-slate-900">
-                            {selectedTopic.degreeType === "inż" ? "I (Inżynierska)" : "II (Magisterska)"}
+                            {selectedTopic.stopien === "inż" ? "I (Inżynierska)" : "II (Magisterska)"}
                         </strong>
                     </p>
                 </div>
@@ -133,10 +261,8 @@ export default function StudentApplicationCard() {
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
                             Promotor
                         </h4>
-                        <p className="font-bold text-slate-900">
-                            {promoter.degree} {promoter.name}
-                        </p>
-                        <p className="text-sm text-slate-600 mt-0.5">{promoter.department}</p>
+                        <p className="font-bold text-slate-900">{promoterFullName}</p>
+                        <p className="text-sm text-slate-600 mt-0.5">{promoter.katedra}</p>
                         <p className="text-xs text-slate-500 mt-1">{promoter.email}</p>
                     </div>
 
@@ -254,9 +380,7 @@ export default function StudentApplicationCard() {
                     <div className="pt-6 mt-6 border-t border-dashed border-slate-300 flex justify-between text-xs text-slate-600">
                         <div>
                             <p>Zatwierdzono elektronicznie w systemie:</p>
-                            <p className="font-bold text-slate-900 mt-0.5">
-                                {promoter.degree} {promoter.name}
-                            </p>
+                            <p className="font-bold text-slate-900 mt-0.5">{promoterFullName}</p>
                         </div>
                         <div className="text-right">
                             <p>Data wygenerowania:</p>

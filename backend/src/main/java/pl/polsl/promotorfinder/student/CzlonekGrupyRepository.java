@@ -9,4 +9,5 @@ public interface CzlonekGrupyRepository extends JpaRepository<CzlonekGrupy, Long
     Optional<CzlonekGrupy> findByStudentId(Long studentId);
     boolean existsByStudentId(Long studentId);
     void deleteByGrupaId(Long grupaId);
+    
 }
