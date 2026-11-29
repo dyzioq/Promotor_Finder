@@ -66,6 +66,11 @@ System wspomagający i automatyzujący proces wyboru tematów prac dyplomowych (
    npm run build
    
    ```
+5. **Uruchomienie backendu**
+   ```
+   .\mvnw.cmd spring-boot:run 
+   
+   ```
 
 ## Mapowanie Etapów i Ról w Systemie
 
