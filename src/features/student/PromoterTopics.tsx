@@ -29,6 +29,14 @@ interface Temat {
     liczbaChetnych: number;
 }
 
+interface RankingEntry {
+    id: number;
+    studentId: number;
+    grupaId?: number | null;
+    srednia: number;
+    status: string;
+}
+
 export default function PromoterTopics() {
     const { promoterId } = useParams();
     const [searchParams] = useSearchParams();
@@ -47,6 +55,9 @@ export default function PromoterTopics() {
     const [promoter, setPromoter] = useState<Promotor | null>(null);
     const [topics, setTopics] = useState<Temat[]>([]);
     const [loading, setLoading] = useState(true);
+
+    const [openRankingTopicId, setOpenRankingTopicId] = useState<number | null>(null);
+    const [rankingList, setRankingList] = useState<RankingEntry[]>([]);
 
     const [requestFormTopicId, setRequestFormTopicId] = useState<number | "new" | null>(null);
     const [requestType, setRequestType] =
@@ -85,6 +96,18 @@ export default function PromoterTopics() {
                 setLoading(false);
             });
     }, [id, studentDegree]);
+
+    const loadRanking = async (topicId: number) => {
+        try {
+            const res = await fetch(`http://localhost:8080/api/zgloszenia/temat/${topicId}`);
+            if (res.ok) {
+                setRankingList(await res.json());
+                setOpenRankingTopicId(topicId);
+            }
+        } catch (err) {
+            console.error("Błąd pobierania rankingu:", err);
+        }
+    };
 
     if (loading) {
         return (
@@ -143,21 +166,24 @@ export default function PromoterTopics() {
         return { canEnroll: true };
     };
 
-    const handleEnroll = (topic: Temat) => {
+    const handleEnroll = async (topic: Temat) => {
         if (selectedTopicId && selectedTopicId !== topic.id) {
             const confirmed = confirm(
                 "Masz już wybrany inny temat. Czy chcesz z niego zrezygnować i zapisać się na ten?"
             );
             if (!confirmed) return;
         }
-        selectTopic(topic.id);
+        await selectTopic(topic.id, promoter.id);
+        if (openRankingTopicId === topic.id) {
+            loadRanking(topic.id);
+        }
     };
 
-    const handleSendRequest = (e: React.FormEvent) => {
+    const handleSendRequest = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!requestMessage.trim()) return;
 
-        sendRequest({
+        await sendRequest({
             promoterId: promoter.id,
             topicId: typeof requestFormTopicId === "number" ? requestFormTopicId : undefined,
             type: requestFormTopicId === "new" ? "new_topic_slot" : requestType,
@@ -298,7 +324,51 @@ export default function PromoterTopics() {
                                         </span>
                                     )}
                                 </span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        openRankingTopicId === topic.id
+                                            ? setOpenRankingTopicId(null)
+                                            : loadRanking(topic.id)
+                                    }
+                                    className="text-blue-600 hover:underline font-medium cursor-pointer"
+                                >
+                                    {openRankingTopicId === topic.id
+                                        ? "Ukryj ranking"
+                                        : "Pokaż ranking średnich"}
+                                </button>
                             </div>
+
+                            {openRankingTopicId === topic.id && (
+                                <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                                    <p className="font-semibold text-slate-700">
+                                        Ranking zgłoszeń (wg średniej malejąco):
+                                    </p>
+                                    {rankingList.length === 0 ? (
+                                        <p className="text-slate-500">Brak zapisanych zgłoszeń w bazie.</p>
+                                    ) : (
+                                        <ol className="list-decimal list-inside space-y-1">
+                                            {rankingList.map((entry) => (
+                                                <li
+                                                    key={entry.id}
+                                                    className={
+                                                        entry.studentId === currentStudent?.id
+                                                            ? "font-bold text-emerald-700"
+                                                            : "text-slate-700"
+                                                    }
+                                                >
+                                                    {entry.grupaId
+                                                        ? `Grupa #${entry.grupaId}`
+                                                        : `Student #${entry.studentId}`}{" "}
+                                                    — średnia:{" "}
+                                                    <strong>{entry.srednia?.toFixed(2)}</strong>
+                                                    {entry.studentId === currentStudent?.id && " (Ty)"}
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    )}
+                                </div>
+                            )}
 
                             {!canEnroll && reason && (
                                 <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center gap-2">
