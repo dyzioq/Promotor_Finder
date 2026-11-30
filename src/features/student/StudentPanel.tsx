@@ -1,18 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-interface Promotor {
-    id: number;
-    tytul: string;
-    imie: string;
-    nazwisko: string;
-    katedra: string;
-    email: string;
-    inzWolne: number;
-    inzWszystkie: number;
-    mgrWolne: number;
-    mgrWszystkie: number;
-}
+import { studentApi } from "../../api/studentApi";
+import type { Promotor } from "../../api/studentApi";
 
 export default function StudentPanel() {
     const navigate = useNavigate();
@@ -25,19 +14,28 @@ export default function StudentPanel() {
     const [studentDegree, setStudentDegree] = useState<"inż" | "mgr">("inż");
 
     useEffect(() => {
-        fetch("http://localhost:8080/api/promotorzy")
-            .then((res) => {
-                if (!res.ok) throw new Error("Nie udało się pobrać listy promotorów z serwera.");
-                return res.json();
-            })
-            .then((data: Promotor[]) => {
+        let isMounted = true;
+
+        studentApi
+            .getPromoters()
+            .then((data) => {
+                if (!isMounted) return;
                 setPromoters(data);
                 setLoading(false);
             })
-            .catch((err) => {
-                setError(err.message);
+            .catch((err: unknown) => {
+                if (!isMounted) return;
+                const message =
+                    err instanceof Error
+                        ? err.message
+                        : "Nie udało się pobrać listy promotorów z serwera.";
+                setError(message);
                 setLoading(false);
             });
+
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
     const filteredPromoters = promoters.filter((promoter) => {
@@ -164,9 +162,9 @@ export default function StudentPanel() {
                                 <p className="text-xs text-slate-400 mt-3 truncate">📧 {promoter.email}</p>
 
                                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-sm">
-                                    <span className="text-slate-600">
-                                        Miejsca ({studentDegree === "inż" ? "inż." : "mgr"}):
-                                    </span>
+                  <span className="text-slate-600">
+                    Miejsca ({studentDegree === "inż" ? "inż." : "mgr"}):
+                  </span>
                                     <span
                                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                                             availableCount > 0
@@ -174,8 +172,8 @@ export default function StudentPanel() {
                                                 : "bg-slate-100 text-slate-500"
                                         }`}
                                     >
-                                        {availableCount} wolnych / {totalCount}
-                                    </span>
+                    {availableCount} wolnych / {totalCount}
+                  </span>
                                 </div>
                             </div>
 

@@ -1,18 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, NavLink } from "react-router-dom";
 import { StudentProvider, useStudent } from "./StudentContext";
-
-const API_BASE = "http://localhost:8080/api";
-
-interface Temat {
-    id: number;
-    tytul: string;
-}
-
-interface BackendZgloszenie {
-    tematId: number;
-    promotorId: number;
-}
+import { studentApi } from "../../api/studentApi";
 
 function StudentLayoutContent() {
     const { currentStudent, selectedTopicId } = useStudent();
@@ -26,36 +15,19 @@ function StudentLayoutContent() {
 
         let cancelled = false;
 
-        const fetchTopicTitle = async () => {
-            try {
-                const zglRes = await fetch(`${API_BASE}/zgloszenia/student/${currentStudent.id}`);
-                const zgloszenia: BackendZgloszenie[] = zglRes.ok ? await zglRes.json() : [];
-                const matching = [...zgloszenia]
-                    .reverse()
-                    .find((z) => z.tematId === selectedTopicId);
-
-                const promotorId = matching?.promotorId ?? 1;
-
-                const [inzRes, mgrRes] = await Promise.all([
-                    fetch(`${API_BASE}/tematy/promotor/${promotorId}?stopien=${encodeURIComponent("inż")}`),
-                    fetch(`${API_BASE}/tematy/promotor/${promotorId}?stopien=mgr`),
-                ]);
-
-                const inzTopics: Temat[] = inzRes.ok ? await inzRes.json() : [];
-                const mgrTopics: Temat[] = mgrRes.ok ? await mgrRes.json() : [];
-                const found = [...inzTopics, ...mgrTopics].find((t) => t.id === selectedTopicId);
-
+        studentApi
+            .getSelectedTopicTitle(currentStudent.id, selectedTopicId)
+            .then((title) => {
                 if (!cancelled) {
-                    setSelectedTopicTitle(found ? found.tytul : `Temat #${selectedTopicId}`);
+                    setSelectedTopicTitle(title);
                 }
-            } catch {
+            })
+            .catch(() => {
                 if (!cancelled) {
                     setSelectedTopicTitle(`Temat #${selectedTopicId}`);
                 }
-            }
-        };
+            });
 
-        fetchTopicTitle();
         return () => {
             cancelled = true;
         };
@@ -89,15 +61,15 @@ function StudentLayoutContent() {
                             <div className="inline-flex items-center gap-1.5 text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
                                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                 <span className="truncate max-w-[240px]">
-                                    Wybrany temat: {selectedTopicTitle ?? `#${selectedTopicId}`}
-                                </span>
+                  Wybrany temat: {selectedTopicTitle ?? `#${selectedTopicId}`}
+                </span>
                             </div>
                         )}
                         {currentStudent && (
                             <span className="text-xs text-slate-500 hidden sm:inline">
-                                👤 {currentStudent.imie} {currentStudent.nazwisko} (śr.{" "}
+                👤 {currentStudent.imie} {currentStudent.nazwisko} (śr.{" "}
                                 {currentStudent.srednia.toFixed(2)})
-                            </span>
+              </span>
                         )}
                     </div>
                 </div>

@@ -1,41 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useStudent } from "./StudentContext";
 import type { PromoterRequest } from "./StudentContext";
-
-interface Promotor {
-    id: number;
-    tytul: string;
-    imie: string;
-    nazwisko: string;
-    katedra: string;
-    email: string;
-    inzWolne: number;
-    inzWszystkie: number;
-    mgrWolne: number;
-    mgrWszystkie: number;
-}
-
-interface Temat {
-    id: number;
-    tytul: string;
-    opis: string;
-    stopien: "inż" | "mgr";
-    grupowy: boolean;
-    minOsob: number;
-    maxOsob: number;
-    zarezerwowany: boolean;
-    zarezerwowanyDlaEmail?: string | null;
-    liczbaChetnych: number;
-}
-
-interface RankingEntry {
-    id: number;
-    studentId: number;
-    grupaId?: number | null;
-    srednia: number;
-    status: string;
-}
+import { studentApi } from "../../api/studentApi";
+import type { Promotor, Temat, RankingEntry } from "../../api/studentApi";
 
 export default function PromoterTopics() {
     const { promoterId } = useParams();
@@ -67,43 +35,49 @@ export default function PromoterTopics() {
     const studentDegree = (searchParams.get("degree") as "inż" | "mgr") || "inż";
     const id = Number(promoterId);
 
+    const refreshTopics = useCallback(async () => {
+        if (!id) return;
+        const updatedTopics = await studentApi.getTopicsByPromoter(id, studentDegree);
+        setTopics(updatedTopics);
+    }, [id, studentDegree]);
+
     useEffect(() => {
         if (!id) {
             setLoading(false);
             return;
         }
 
+        let isMounted = true;
         setLoading(true);
 
         Promise.all([
-            fetch(`http://localhost:8080/api/promotorzy/${id}`).then((res) =>
-                res.ok ? res.json() : null
-            ),
-            fetch(
-                `http://localhost:8080/api/tematy/promotor/${id}?stopien=${encodeURIComponent(
-                    studentDegree
-                )}`
-            ).then((res) => (res.ok ? res.json() : [])),
+            studentApi.getPromoterById(id),
+            studentApi.getTopicsByPromoter(id, studentDegree),
         ])
-            .then(([promoterData, topicsData]: [Promotor | null, Temat[]]) => {
+            .then(([promoterData, topicsData]) => {
+                if (!isMounted) return;
                 setPromoter(promoterData);
                 setTopics(topicsData);
                 setLoading(false);
             })
-            .catch(() => {
+            .catch((err) => {
+                console.error("Błąd pobierania danych promotora:", err);
+                if (!isMounted) return;
                 setPromoter(null);
                 setTopics([]);
                 setLoading(false);
             });
+
+        return () => {
+            isMounted = false;
+        };
     }, [id, studentDegree]);
 
     const loadRanking = async (topicId: number) => {
         try {
-            const res = await fetch(`http://localhost:8080/api/zgloszenia/temat/${topicId}`);
-            if (res.ok) {
-                setRankingList(await res.json());
-                setOpenRankingTopicId(topicId);
-            }
+            const list = await studentApi.getTopicRanking(topicId);
+            setRankingList(list);
+            setOpenRankingTopicId(topicId);
         } catch (err) {
             console.error("Błąd pobierania rankingu:", err);
         }
@@ -174,8 +148,17 @@ export default function PromoterTopics() {
             if (!confirmed) return;
         }
         await selectTopic(topic.id, promoter.id);
+        await refreshTopics();
         if (openRankingTopicId === topic.id) {
-            loadRanking(topic.id);
+            await loadRanking(topic.id);
+        }
+    };
+
+    const handleCancelEnroll = async (topicId: number) => {
+        await cancelTopicSelection();
+        await refreshTopics();
+        if (openRankingTopicId === topicId) {
+            await loadRanking(topicId);
         }
     };
 
@@ -218,8 +201,8 @@ export default function PromoterTopics() {
                     <div className="flex flex-wrap items-center gap-3 mt-3 text-xs">
                         <span className="text-slate-500">📧 {promoter.email}</span>
                         <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">
-                            Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
-                        </span>
+              Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
+            </span>
                     </div>
                 </div>
 
@@ -280,7 +263,6 @@ export default function PromoterTopics() {
                         Boolean(currentStudent?.email) &&
                         topic.zarezerwowanyDlaEmail === currentStudent?.email;
                     const { canEnroll, reason } = getEnrollmentStatus(topic);
-                    const totalApplicants = topic.liczbaChetnych + (isSelectedByMe ? 1 : 0);
 
                     return (
                         <div
@@ -296,34 +278,34 @@ export default function PromoterTopics() {
                                 <div className="flex items-center gap-2">
                                     {isSelectedByMe && (
                                         <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">
-                                            ✅ Twój wybór
-                                        </span>
+                      ✅ Twój wybór
+                    </span>
                                     )}
                                     {isReservedForMe && !isSelectedByMe && (
                                         <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">
-                                            ⭐ Zarezerwowany dla Ciebie
-                                        </span>
+                      ⭐ Zarezerwowany dla Ciebie
+                    </span>
                                     )}
                                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                                        {topic.grupowy
-                                            ? `👥 Grupowa (${topic.minOsob}–${topic.maxOsob} os.)`
-                                            : "👤 Indywidualna"}
-                                    </span>
+                    {topic.grupowy
+                        ? `👥 Grupowa (${topic.minOsob}–${topic.maxOsob} os.)`
+                        : "👤 Indywidualna"}
+                  </span>
                                 </div>
                             </div>
 
                             <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">{topic.opis}</p>
 
                             <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                                <span>
-                                    📊 Liczba chętnych:{" "}
-                                    <strong className="text-slate-800">{totalApplicants}</strong>
-                                    {totalApplicants > 1 && (
-                                        <span className="ml-1.5 text-amber-700 font-medium">
-                                            (konkurs średnich)
-                                        </span>
-                                    )}
-                                </span>
+                <span>
+                  📊 Liczba chętnych:{" "}
+                    <strong className="text-slate-800">{topic.liczbaChetnych}</strong>
+                    {topic.liczbaChetnych > 1 && (
+                        <span className="ml-1.5 text-amber-700 font-medium">
+                      (konkurs średnich)
+                    </span>
+                    )}
+                </span>
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -360,8 +342,7 @@ export default function PromoterTopics() {
                                                     {entry.grupaId
                                                         ? `Grupa #${entry.grupaId}`
                                                         : `Student #${entry.studentId}`}{" "}
-                                                    — średnia:{" "}
-                                                    <strong>{entry.srednia?.toFixed(2)}</strong>
+                                                    — średnia: <strong>{entry.srednia?.toFixed(2)}</strong>
                                                     {entry.studentId === currentStudent?.id && " (Ty)"}
                                                 </li>
                                             ))}
@@ -387,7 +368,7 @@ export default function PromoterTopics() {
                             <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2.5">
                                 {isSelectedByMe ? (
                                     <button
-                                        onClick={cancelTopicSelection}
+                                        onClick={() => handleCancelEnroll(topic.id)}
                                         className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition-colors cursor-pointer"
                                     >
                                         Zrezygnuj z tematu
@@ -488,9 +469,9 @@ export default function PromoterTopics() {
                     <ul className="divide-y divide-slate-100 text-sm">
                         {promoterRequests.map((req) => (
                             <li key={req.id} className="py-2.5 flex gap-3">
-                                <span className="text-xs font-mono text-slate-400 shrink-0">
-                                    {req.createdAt}
-                                </span>
+                <span className="text-xs font-mono text-slate-400 shrink-0">
+                  {req.createdAt}
+                </span>
                                 <span className="text-slate-700">{req.message}</span>
                             </li>
                         ))}
