@@ -1,34 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStudent } from "./StudentContext";
-
-const API_BASE = "http://localhost:8080/api";
+import { studentApi } from "../../api/studentApi";
+import type { Promotor, Temat } from "../../api/studentApi";
 
 type CardStatus = "draft" | "pending_approval" | "approved";
-
-interface Promotor {
-    id: number;
-    tytul: string;
-    imie: string;
-    nazwisko: string;
-    katedra: string;
-    email: string;
-}
-
-interface Temat {
-    id: number;
-    tytul: string;
-    opis: string;
-    stopien: "inż" | "mgr";
-    grupowy: boolean;
-}
-
-interface BackendZgloszenie {
-    id: number;
-    tematId: number;
-    promotorId: number;
-    studentId: number;
-}
 
 export default function StudentApplicationCard() {
     const navigate = useNavigate();
@@ -63,50 +39,26 @@ export default function StudentApplicationCard() {
         let cancelled = false;
         setLoading(true);
 
-        const loadCardData = async () => {
-            try {
-                // 1. Pobierz zgłoszenia studenta, żeby odczytać promotorId dla wybranego tematu
-                const zglRes = await fetch(`${API_BASE}/zgloszenia/student/${currentStudent.id}`);
-                const zgloszenia: BackendZgloszenie[] = zglRes.ok ? await zglRes.json() : [];
-                const matching = [...zgloszenia]
-                    .reverse()
-                    .find((z) => z.tematId === selectedTopicId);
-
-                const promotorId = matching?.promotorId ?? 1;
-
-                // 2. Pobierz dane promotora oraz jego tematy (inż i mgr)
-                const [promRes, inzRes, mgrRes] = await Promise.all([
-                    fetch(`${API_BASE}/promotorzy/${promotorId}`),
-                    fetch(`${API_BASE}/tematy/promotor/${promotorId}?stopien=${encodeURIComponent("inż")}`),
-                    fetch(`${API_BASE}/tematy/promotor/${promotorId}?stopien=mgr`),
-                ]);
-
-                const promData: Promotor | null = promRes.ok ? await promRes.json() : null;
-                const inzTopics: Temat[] = inzRes.ok ? await inzRes.json() : [];
-                const mgrTopics: Temat[] = mgrRes.ok ? await mgrRes.json() : [];
-                const foundTopic =
-                    [...inzTopics, ...mgrTopics].find((t) => t.id === selectedTopicId) ?? null;
-
-                if (!cancelled) {
-                    setPromoter(promData);
-                    setSelectedTopic(foundTopic);
-                    if (foundTopic) {
-                        setTitlePl((prev) => prev || foundTopic.tytul);
-                        setScope((prev) => prev || foundTopic.opis);
-                    }
-                    setLoading(false);
+        studentApi
+            .getApplicationCardData(currentStudent.id, selectedTopicId)
+            .then(({ promoter: promData, topic: foundTopic }) => {
+                if (cancelled) return;
+                setPromoter(promData);
+                setSelectedTopic(foundTopic);
+                if (foundTopic) {
+                    setTitlePl(foundTopic.tytul);
+                    setScope(foundTopic.opis);
                 }
-            } catch (err) {
+                setLoading(false);
+            })
+            .catch((err) => {
                 console.error("Błąd ładowania danych karty zgłoszenia:", err);
-                if (!cancelled) {
-                    setPromoter(null);
-                    setSelectedTopic(null);
-                    setLoading(false);
-                }
-            }
-        };
+                if (cancelled) return;
+                setPromoter(null);
+                setSelectedTopic(null);
+                setLoading(false);
+            });
 
-        loadCardData();
         return () => {
             cancelled = true;
         };
@@ -145,12 +97,12 @@ export default function StudentApplicationCard() {
         selectedTopic.grupowy && group
             ? group.members
             : [
-                  {
-                      id: currentStudent.id,
-                      name: `${currentStudent.imie} ${currentStudent.nazwisko}`,
-                      email: currentStudent.email,
-                  },
-              ];
+                {
+                    id: currentStudent.id,
+                    name: `${currentStudent.imie} ${currentStudent.nazwisko}`,
+                    email: currentStudent.email,
+                },
+            ];
 
     const handleSubmitForApproval = (e: React.FormEvent) => {
         e.preventDefault();
