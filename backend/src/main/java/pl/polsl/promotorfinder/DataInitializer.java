@@ -1,11 +1,16 @@
 package pl.polsl.promotorfinder;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import pl.polsl.promotorfinder.admin.ExcelService;
+import pl.polsl.promotorfinder.auth.Role;
+import pl.polsl.promotorfinder.auth.Uzytkownik;
+import pl.polsl.promotorfinder.auth.UzytkownikRepository;
 import pl.polsl.promotorfinder.promotor.Promotor;
 import pl.polsl.promotorfinder.promotor.PromotorRepository;
 import pl.polsl.promotorfinder.student.Student;
 import pl.polsl.promotorfinder.student.StudentRepository;
-import org.springframework.boot.CommandLineRunner;
-import org.springframework.stereotype.Component;
-import pl.polsl.promotorfinder.admin.ExcelService;
 
 import java.util.List;
 
@@ -15,14 +20,21 @@ public class DataInitializer implements CommandLineRunner {
     private final PromotorRepository promotorRepository;
     private final StudentRepository studentRepository;
     private final ExcelService excelService;
+    private final UzytkownikRepository uzytkownikRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public DataInitializer(
             PromotorRepository promotorRepository,
             StudentRepository studentRepository,
-            ExcelService excelService) {
+            ExcelService excelService,
+            UzytkownikRepository uzytkownikRepository,
+            PasswordEncoder passwordEncoder
+    ) {
         this.promotorRepository = promotorRepository;
         this.studentRepository = studentRepository;
         this.excelService = excelService;
+        this.uzytkownikRepository = uzytkownikRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -54,6 +66,20 @@ public class DataInitializer implements CommandLineRunner {
                     new Student("Bartosz", "Grabowski", "bartosz.grabowski@polsl.pl", 3.40)
             ));
             System.out.println("Zaimportowano 16 studentów startowych do PostgreSQL.");
+        }
+
+        if (!uzytkownikRepository.existsByEmail("admin@polsl.pl")) {
+            uzytkownikRepository.save(new Uzytkownik(
+                    "admin@polsl.pl",
+                    passwordEncoder.encode("admin123"),
+                    "Administrator",
+                    "Dziekanatu",
+                    Role.ADMIN,
+                    null,
+                    null,
+                    true
+            ));
+            System.out.println("Utworzono domyślne konto administratora (admin@polsl.pl / admin123).");
         }
     }
 }
