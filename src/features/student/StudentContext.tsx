@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { studentApi, mapBackendGroup } from "../../api/studentApi";
+import { useAuth } from "../auth/AuthContext";
 import type {
     StudentApi,
     GroupMember,
@@ -36,6 +37,7 @@ interface StudentContextType {
 const StudentContext = createContext<StudentContextType | undefined>(undefined);
 
 export function StudentProvider({ children }: { children: ReactNode }) {
+    const { user } = useAuth();
     const [currentStudent, setCurrentStudent] = useState<StudentApi | null>(null);
     const [availableStudents, setAvailableStudents] = useState<StudentApi[]>([]);
     const [group, setGroup] = useState<ProjectGroup | null>(null);
@@ -46,7 +48,18 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     const [requests, setRequests] = useState<PromoterRequest[]>([]);
 
     useEffect(() => {
+        if (!user?.studentId) {
+            setCurrentStudent(null);
+            setGroup(null);
+            setRequests([]);
+            setSelectedTopicId(null);
+            setSelectedZgloszenieId(null);
+            setLoadingGroup(false);
+            return;
+        }
+
         let isMounted = true;
+        setLoadingGroup(true);
 
         async function loadInitialData() {
             try {
@@ -54,18 +67,23 @@ export function StudentProvider({ children }: { children: ReactNode }) {
                 if (!isMounted) return;
 
                 setAvailableStudents(students);
-                if (students.length === 0) {
-                    setLoadingGroup(false);
+
+                const loggedStudent =
+                    students.find((s) => s.id === user?.studentId) ?? null;
+                setCurrentStudent(loggedStudent);
+
+                if (!loggedStudent) {
+                    setGroup(null);
+                    setRequests([]);
+                    setSelectedTopicId(null);
+                    setSelectedZgloszenieId(null);
                     return;
                 }
 
-                const active = students[0];
-                setCurrentStudent(active);
-
                 const [studentGroup, zgloszenia, prosby] = await Promise.all([
-                    studentApi.getStudentGroup(active.id).catch(() => null),
-                    studentApi.getStudentZgloszenia(active.id).catch(() => []),
-                    studentApi.getStudentProsby(active.id).catch(() => []),
+                    studentApi.getStudentGroup(loggedStudent.id).catch(() => null),
+                    studentApi.getStudentZgloszenia(loggedStudent.id).catch(() => []),
+                    studentApi.getStudentProsby(loggedStudent.id).catch(() => []),
                 ]);
 
                 if (!isMounted) return;
@@ -77,6 +95,9 @@ export function StudentProvider({ children }: { children: ReactNode }) {
                     const last = zgloszenia[zgloszenia.length - 1];
                     setSelectedTopicId(last.tematId);
                     setSelectedZgloszenieId(last.id);
+                } else {
+                    setSelectedTopicId(null);
+                    setSelectedZgloszenieId(null);
                 }
             } catch (err) {
                 console.error("Błąd ładowania danych studenta:", err);
@@ -89,7 +110,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [user?.studentId]);
 
     const selectTopic = async (topicId: number, promotorId = 1) => {
         setSelectedTopicId(topicId);
@@ -148,12 +169,15 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         if (!currentStudent) return;
 
         try {
-            const pdfUrl = await studentApi.createKartaAndGetPdfUrl({
+            const pdfBlob = await studentApi.createKartaAndDownloadPdf({
                 ...payload,
                 zgloszenieId: selectedZgloszenieId,
                 studentId: currentStudent.id,
             });
-            window.open(pdfUrl, "_blank");
+
+            const blobUrl = URL.createObjectURL(pdfBlob);
+            window.open(blobUrl, "_blank", "noopener,noreferrer");
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
         } catch (err) {
             console.error("Błąd generowania Karty Zgłoszenia:", err);
         }
