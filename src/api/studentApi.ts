@@ -1,4 +1,4 @@
-import { apiClient, API_BASE_URL, ApiError } from "./client";
+import { apiClient, ApiError } from "./client";
 
 export interface StudentApi {
     id: number;
@@ -232,15 +232,18 @@ export const studentApi = {
         };
     },
 
-    createKartaAndGetPdfUrl: async (
+    createKartaAndDownloadPdf: async (
         payload: ApplicationCardPayload & {
             zgloszenieId: number | null;
             studentId: number;
         }
-    ): Promise<string> => {
+    ): Promise<Blob> => {
         const saved = await apiClient.post<{ id: number }>("/karty", payload);
-        return `${API_BASE_URL}/karty/${saved.id}/pdf`;
+        return apiClient.getBlob(`/karty/${saved.id}/pdf`);
     },
+
+    downloadApplicationCardPdf: (cardId: number) =>
+        apiClient.getBlob(`/karty/${cardId}/pdf`),
 
     createGroup: async (nazwa: string, liderId: number): Promise<ProjectGroup> => {
         const data = await apiClient.post<BackendGrupaResponse>("/grupy", {

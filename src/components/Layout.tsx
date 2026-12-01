@@ -1,17 +1,37 @@
-import { Outlet, Link, useLocation } from "react-router-dom";
+import { Outlet, Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../features/auth/AuthContext";
+import type { UserRole } from "../api/authApi";
+
+const ROLE_BADGE: Record<UserRole, { label: string; className: string }> = {
+    STUDENT: {
+        label: "Student",
+        className: "bg-blue-500/20 text-blue-300 border-blue-500/30",
+    },
+    PROMOTOR: {
+        label: "Promotor",
+        className: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+    },
+    ADMIN: {
+        label: "Admin",
+        className: "bg-rose-500/20 text-rose-300 border-rose-500/30",
+    },
+};
 
 export default function Layout() {
-    const location = useLocation();
+    const { user, logout } = useAuth();
+    const navigate = useNavigate();
 
-    const roleBtnClass = (isActive: boolean, activeColor: string) =>
-        `px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-            isActive ? `${activeColor} text-white shadow-sm` : "bg-slate-700/60 text-slate-300 hover:bg-slate-700 hover:text-white"
-        }`;
+    const handleLogout = () => {
+        logout();
+        navigate("/login", { replace: true });
+    };
+
+    const roleBadge = user ? ROLE_BADGE[user.rola] : null;
 
     return (
         <div className="min-h-screen flex flex-col bg-slate-50">
             <header className="bg-slate-900 text-white shadow-md">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
                     <Link to="/" className="flex items-center gap-2 font-bold text-lg tracking-tight">
             <span className="bg-blue-600 text-white w-8 h-8 rounded-lg flex items-center justify-center text-base">
               🎓
@@ -24,18 +44,30 @@ export default function Layout() {
             </span>
                     </Link>
 
-                    <div className="flex items-center gap-2">
-                        <span className="hidden md:inline text-xs text-slate-400 mr-1">Widok (DEV):</span>
-                        <Link to="/student" className={roleBtnClass(location.pathname.startsWith("/student"), "bg-blue-600")}>
-                            Student
-                        </Link>
-                        <Link to="/promotor" className={roleBtnClass(location.pathname.startsWith("/promotor"), "bg-emerald-600")}>
-                            Promotor
-                        </Link>
-                        <Link to="/admin" className={roleBtnClass(location.pathname.startsWith("/admin"), "bg-rose-600")}>
-                            Admin
-                        </Link>
-                    </div>
+                    {user && (
+                        <div className="flex items-center gap-3">
+                            <div className="hidden sm:flex items-center gap-2 text-sm">
+                <span className="text-slate-200 font-medium">
+                  {user.imie} {user.nazwisko}
+                </span>
+                                {roleBadge && (
+                                    <span
+                                        className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${roleBadge.className}`}
+                                    >
+                    {roleBadge.label}
+                  </span>
+                                )}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                            >
+                                Wyloguj
+                            </button>
+                        </div>
+                    )}
                 </div>
             </header>
 
