@@ -32,6 +32,8 @@ export interface PromoterRequest {
     topicId?: number;
     type: "increase_group_limit" | "new_topic_slot" | "solo_permission";
     message: string;
+    status: "OCZEKUJACA" | "ZAAKCEPTOWANA" | "ODRZUCONA";
+    promoterReply?: string | null;
     createdAt: string;
 }
 
@@ -67,7 +69,8 @@ interface BackendProsba {
     grupaId?: number | null;
     typ: string;
     wiadomosc: string;
-    status: string;
+    status: "OCZEKUJACA" | "ZAAKCEPTOWANA" | "ODRZUCONA";
+    odpowiedzPromotora?: string | null;
     dataUtworzenia?: string;
 }
 
@@ -177,13 +180,15 @@ export const studentApi = {
     deleteZgloszenie: (zgloszenieId: number) =>
         apiClient.delete<void>(`/zgloszenia/${zgloszenieId}`),
 
-    getStudentProsby: async (studentId: number): Promise<PromoterRequest[]> => {
+   getStudentProsby: async (studentId: number): Promise<PromoterRequest[]> => {
         const list = await apiClient.get<BackendProsba[]>(`/prosby/student/${studentId}`);
         return list.map((p) => ({
             id: String(p.id),
             promoterId: p.promotorId,
             type: mapProsbaTypeFromBackend(p.typ),
             message: p.wiadomosc,
+            status: p.status ?? "OCZEKUJACA",
+            promoterReply: p.odpowiedzPromotora ?? null,
             createdAt: p.dataUtworzenia
                 ? new Date(p.dataUtworzenia).toLocaleTimeString()
                 : "",
@@ -211,7 +216,7 @@ export const studentApi = {
         apiClient.get<RankingEntry[]>(`/zgloszenia/temat/${topicId}`),
 
     createProsba: async (
-        req: Omit<PromoterRequest, "id" | "createdAt">,
+        req: Omit<PromoterRequest, "id" | "createdAt" | "status" | "promoterReply">,
         studentId: number,
         grupaId: number | null
     ): Promise<PromoterRequest> => {
@@ -226,6 +231,8 @@ export const studentApi = {
         return {
             ...req,
             id: String(saved.id),
+            status: saved.status ?? "OCZEKUJACA",
+            promoterReply: saved.odpowiedzPromotora ?? null,
             createdAt: saved.dataUtworzenia
                 ? new Date(saved.dataUtworzenia).toLocaleTimeString()
                 : new Date().toLocaleTimeString(),
