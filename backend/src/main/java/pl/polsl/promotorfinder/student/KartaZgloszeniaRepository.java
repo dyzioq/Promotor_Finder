@@ -8,4 +8,5 @@ public interface KartaZgloszeniaRepository extends JpaRepository<KartaZgloszenia
     List<KartaZgloszenia> findByStudentId(Long studentId);
     List<KartaZgloszenia> findByPromotorId(Long promotorId);
     Optional<KartaZgloszenia> findByZgloszenieId(Long zgloszenieId);
+    List<KartaZgloszenia> findByPromotorId(Long promotorId);
 }

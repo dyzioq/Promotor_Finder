@@ -28,6 +28,28 @@ public class KartaZgloszeniaController {
         return kartaRepository.findByStudentId(studentId);
     }
 
+    @GetMapping("/promotor/{promotorId}")
+    public List<KartaZgloszenia> getKartyPromotora(@PathVariable Long promotorId) {
+       return kartaRepository.findByPromotorId(promotorId);
+    }
+
+    @PatchMapping("/{id}/decyzja")
+    public KartaZgloszenia zapiszDecyzje(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+     KartaZgloszenia karta = kartaRepository.findById(id)
+               .orElseThrow(() -> new RuntimeException("Nie znaleziono karty o ID: " + id));
+
+        if (body.containsKey("status")) {
+            karta.setStatus(body.get("status"));
+     }
+     if (body.containsKey("recenzent")) {
+        karta.setRecenzent(body.get("recenzent"));
+        }
+     if (body.containsKey("uwagiPromotora")) {
+            karta.setUwagiPromotora(body.get("uwagiPromotora"));
+        }
+     return kartaRepository.save(karta);
+}
+
     @GetMapping("/{id}")
     public ResponseEntity<KartaZgloszenia> getKarta(@PathVariable Long id) {
         return kartaRepository.findById(id)

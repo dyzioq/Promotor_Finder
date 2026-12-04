@@ -28,4 +28,18 @@ public class ProsbaController {
     public List<Prosba> getProsbyPromotora(@PathVariable Long promotorId) {
         return prosbaRepository.findByPromotorId(promotorId);
     }
+
+    @PatchMapping("/{id}/status")
+public Prosba zmienStatus(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+    Prosba prosba = prosbaRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Nie znaleziono prośby o ID: " + id));
+
+    if (body.containsKey("status")) {
+        prosba.setStatus(body.get("status"));
+    }
+    if (body.containsKey("odpowiedzPromotora")) {
+        prosba.setOdpowiedzPromotora(body.get("odpowiedzPromotora"));
+    }
+    return prosbaRepository.save(prosba);
+}
 }

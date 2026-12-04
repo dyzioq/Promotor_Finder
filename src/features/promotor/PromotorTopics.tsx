@@ -1,35 +1,18 @@
 import { useEffect, useState } from "react";
-
-interface Promotor {
-    id: number;
-    tytul: string;
-    imie: string;
-    nazwisko: string;
-    inzWszystkie: number;
-    mgrWszystkie: number;
-}
-
-interface Temat {
-    id: number;
-    tytul: string;
-    opis: string;
-    stopien: "inż" | "mgr";
-    grupowy: boolean;
-    minOsob: number;
-    maxOsob: number;
-    zarezerwowany: boolean;
-    zarezerwowanyDlaEmail?: string | null;
-    liczbaChetnych: number;
-}
+import { useAuth } from "../auth/AuthContext";
+import { promotorApi, type PromotorDto, type TematDto } from "../../api/promotorApi";
 
 export default function PromotorTopics() {
-    const [currentPromoter, setCurrentPromoter] = useState<Promotor | null>(null);
-    const [topics, setTopics] = useState<Temat[]>([]);
+    const { user } = useAuth();
+    const [currentPromoter, setCurrentPromoter] = useState<PromotorDto | null>(null);
+    const [topics, setTopics] = useState<TematDto[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [degreeFilter, setDegreeFilter] = useState<"all" | "inż" | "mgr">("all");
-    const [isFormOpen, setIsFormOpen] = useState(false);
 
-    // Stany formularza nowego tematu
+    // Formularz tematu (dodawanie / edycja)
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [editingTopicId, setEditingTopicId] = useState<number | null>(null);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [degreeType, setDegreeType] = useState<"inż" | "mgr">("inż");
@@ -39,25 +22,34 @@ export default function PromotorTopics() {
     const [isReserved, setIsReserved] = useState(false);
     const [reservedForEmail, setReservedForEmail] = useState("");
 
+    // Edycja limitów
+    const [isEditingLimits, setIsEditingLimits] = useState(false);
+    const [editInzLimit, setEditInzLimit] = useState(0);
+    const [editMgrLimit, setEditMgrLimit] = useState(0);
+
     useEffect(() => {
-        fetch("http://localhost:8080/api/promotorzy")
-            .then((res) => res.json())
-            .then((promoters: Promotor[]) => {
-                if (promoters.length === 0) {
-                    setLoading(false);
-                    return;
-                }
-                const active = promoters[0];
-                setCurrentPromoter(active);
-                return fetch(`http://localhost:8080/api/tematy/promotor/${active.id}`)
-                    .then((res) => res.json())
-                    .then((data: Temat[]) => {
-                        setTopics(data);
-                        setLoading(false);
-                    });
+        if (!user?.promotorId) {
+            setError("Twoje konto nie jest powiązane z profilem promotora.");
+            setLoading(false);
+            return;
+        }
+
+        const promotorId = user.promotorId;
+        Promise.all([
+            promotorApi.getPromotor(promotorId),
+            promotorApi.getTopics(promotorId),
+        ])
+            .then(([promoterData, topicsData]) => {
+                setCurrentPromoter(promoterData);
+                setEditInzLimit(promoterData.inzWszystkie);
+                setEditMgrLimit(promoterData.mgrWszystkie);
+                setTopics(topicsData);
             })
-            .catch(() => setLoading(false));
-    }, []);
+            .catch((err) => {
+                setError(err instanceof Error ? err.message : "Błąd pobierania danych.");
+            })
+            .finally(() => setLoading(false));
+    }, [user?.promotorId]);
 
     const inzLimit = currentPromoter?.inzWszystkie ?? 0;
     const mgrLimit = currentPromoter?.mgrWszystkie ?? 0;
@@ -69,20 +61,63 @@ export default function PromotorTopics() {
         (t) => degreeFilter === "all" || t.stopien === degreeFilter
     );
 
-    const handleAddTopic = async (e: React.FormEvent) => {
+    const resetForm = () => {
+        setEditingTopicId(null);
+        setTitle("");
+        setDescription("");
+        setDegreeType("inż");
+        setIsGroup(true);
+        setMinMembers(2);
+        setMaxMembers(4);
+        setIsReserved(false);
+        setReservedForEmail("");
+        setIsFormOpen(false);
+    };
+
+    const startEditTopic = (topic: TematDto) => {
+        setEditingTopicId(topic.id);
+        setTitle(topic.tytul);
+        setDescription(topic.opis);
+        setDegreeType(topic.stopien);
+        setIsGroup(topic.grupowy);
+        setMinMembers(topic.grupowy ? topic.minOsob : 2);
+        setMaxMembers(topic.grupowy ? topic.maxOsob : 4);
+        setIsReserved(topic.zarezerwowany);
+        setReservedForEmail(topic.zarezerwowanyDlaEmail ?? "");
+        setIsFormOpen(true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const handleSaveLimits = async () => {
+        if (!currentPromoter) return;
+        try {
+            const updated = await promotorApi.updateLimits(
+                currentPromoter.id,
+                editInzLimit,
+                editMgrLimit
+            );
+            setCurrentPromoter(updated);
+            setIsEditingLimits(false);
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "Nie udało się zapisać limitów.");
+        }
+    };
+
+    const handleSubmitTopic = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!currentPromoter || !title.trim() || !description.trim()) return;
 
-        const currentLimit = degreeType === "inż" ? inzLimit : mgrLimit;
-        const currentUsed = degreeType === "inż" ? inzCount : mgrCount;
-
-        if (currentUsed >= currentLimit) {
-            alert(
-                `Osiągnięto limit tematów dla studiów ${
-                    degreeType === "inż" ? "inżynierskich" : "magisterskich"
-                } (${currentLimit}).`
-            );
-            return;
+        if (!editingTopicId) {
+            const currentLimit = degreeType === "inż" ? inzLimit : mgrLimit;
+            const currentUsed = degreeType === "inż" ? inzCount : mgrCount;
+            if (currentUsed >= currentLimit) {
+                alert(
+                    `Osiągnięto limit tematów dla studiów ${
+                        degreeType === "inż" ? "inżynierskich" : "magisterskich"
+                    } (${currentLimit}).`
+                );
+                return;
+            }
         }
 
         if (isGroup && minMembers > maxMembers) {
@@ -102,44 +137,36 @@ export default function PromotorTopics() {
             liczbaChetnych: 0,
         };
 
-        const res = await fetch(
-            `http://localhost:8080/api/tematy/promotor/${currentPromoter.id}`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
+        try {
+            if (editingTopicId) {
+                const updated = await promotorApi.updateTopic(editingTopicId, payload);
+                setTopics((prev) => prev.map((t) => (t.id === editingTopicId ? updated : t)));
+            } else {
+                const saved = await promotorApi.addTopic(currentPromoter.id, payload);
+                setTopics((prev) => [saved, ...prev]);
             }
-        );
-
-        if (res.ok) {
-            const savedTopic: Temat = await res.json();
-            setTopics((prev) => [savedTopic, ...prev]);
-
-            setTitle("");
-            setDescription("");
-            setIsReserved(false);
-            setReservedForEmail("");
-            setIsFormOpen(false);
+            resetForm();
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "Błąd zapisu tematu.");
         }
     };
 
     const handleDeleteTopic = async (id: number) => {
         if (!confirm("Czy na pewno chcesz usunąć ten temat?")) return;
-        const res = await fetch(`http://localhost:8080/api/tematy/${id}`, {
-            method: "DELETE",
-        });
-        if (res.ok) {
+        try {
+            await promotorApi.deleteTopic(id);
             setTopics((prev) => prev.filter((t) => t.id !== id));
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "Nie udało się usunąć tematu.");
         }
     };
 
     const handleReleaseReservation = async (id: number) => {
-        const res = await fetch(`http://localhost:8080/api/tematy/${id}/zwolnij`, {
-            method: "PATCH",
-        });
-        if (res.ok) {
-            const updated: Temat = await res.json();
+        try {
+            const updated = await promotorApi.releaseReservation(id);
             setTopics((prev) => prev.map((t) => (t.id === id ? updated : t)));
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "Nie udało się zwolnić rezerwacji.");
         }
     };
 
@@ -166,9 +193,17 @@ export default function PromotorTopics() {
         );
     }
 
+    if (error) {
+        return (
+            <div className="text-center py-12 bg-rose-50 rounded-xl border border-rose-200">
+                <p className="text-rose-700 text-sm font-medium">{error}</p>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6">
-            {/* Nagłówek i przycisk dodawania */}
+            {/* Nagłówek i przyciski */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Moje Tematy i Limity</h1>
@@ -179,12 +214,23 @@ export default function PromotorTopics() {
                     </p>
                 </div>
 
-                <button
-                    onClick={() => setIsFormOpen((prev) => !prev)}
-                    className="self-start sm:self-center px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer shadow-xs"
-                >
-                    {isFormOpen ? "✕ Zamknij formularz" : "+ Dodaj nowy temat"}
-                </button>
+                <div className="flex items-center gap-2 self-start sm:self-center">
+                    <button
+                        onClick={() => setIsEditingLimits((prev) => !prev)}
+                        className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition-colors cursor-pointer"
+                    >
+                        {isEditingLimits ? "Anuluj limity" : "⚙️ Edytuj limity"}
+                    </button>
+                    <button
+                        onClick={() => {
+                            if (isFormOpen) resetForm();
+                            else setIsFormOpen(true);
+                        }}
+                        className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer shadow-xs"
+                    >
+                        {isFormOpen ? "✕ Zamknij formularz" : "+ Dodaj nowy temat"}
+                    </button>
+                </div>
             </div>
 
             {/* Karty limitów */}
@@ -194,11 +240,22 @@ export default function PromotorTopics() {
                         <span className="text-sm font-medium text-slate-600">
                             Prace Inżynierskie (I stopień)
                         </span>
-                        <span className="text-sm font-bold text-slate-900">
-                            {inzCount} / {inzLimit}
-                        </span>
+                        {isEditingLimits ? (
+                            <input
+                                type="number"
+                                min={0}
+                                max={50}
+                                value={editInzLimit}
+                                onChange={(e) => setEditInzLimit(Number(e.target.value))}
+                                className="w-20 px-2 py-1 rounded border border-slate-300 text-sm font-bold text-right"
+                            />
+                        ) : (
+                            <span className="text-sm font-bold text-slate-900">
+                                {inzCount} / {inzLimit}
+                            </span>
+                        )}
                     </div>
-                    {renderProgress(inzCount, inzLimit)}
+                    {renderProgress(inzCount, isEditingLimits ? editInzLimit : inzLimit)}
                 </div>
 
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
@@ -206,21 +263,45 @@ export default function PromotorTopics() {
                         <span className="text-sm font-medium text-slate-600">
                             Prace Magisterskie (II stopień)
                         </span>
-                        <span className="text-sm font-bold text-slate-900">
-                            {mgrCount} / {mgrLimit}
-                        </span>
+                        {isEditingLimits ? (
+                            <input
+                                type="number"
+                                min={0}
+                                max={50}
+                                value={editMgrLimit}
+                                onChange={(e) => setEditMgrLimit(Number(e.target.value))}
+                                className="w-20 px-2 py-1 rounded border border-slate-300 text-sm font-bold text-right"
+                            />
+                        ) : (
+                            <span className="text-sm font-bold text-slate-900">
+                                {mgrCount} / {mgrLimit}
+                            </span>
+                        )}
                     </div>
-                    {renderProgress(mgrCount, mgrLimit)}
+                    {renderProgress(mgrCount, isEditingLimits ? editMgrLimit : mgrLimit)}
                 </div>
             </div>
 
-            {/* Formularz dodawania nowego tematu */}
+            {isEditingLimits && (
+                <div className="flex justify-end">
+                    <button
+                        onClick={handleSaveLimits}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+                    >
+                        Zapisz nowe limity
+                    </button>
+                </div>
+            )}
+
+            {/* Formularz dodawania / edycji tematu */}
             {isFormOpen && (
                 <form
-                    onSubmit={handleAddTopic}
+                    onSubmit={handleSubmitTopic}
                     className="bg-white rounded-xl border-2 border-emerald-200 p-6 shadow-xs space-y-4"
                 >
-                    <h2 className="text-lg font-bold text-slate-900">Nowy temat pracy dyplomowej</h2>
+                    <h2 className="text-lg font-bold text-slate-900">
+                        {editingTopicId ? "Edytuj temat pracy dyplomowej" : "Nowy temat pracy dyplomowej"}
+                    </h2>
 
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -311,7 +392,6 @@ export default function PromotorTopics() {
                         )}
                     </div>
 
-                    {/* Opcjonalna rezerwacja */}
                     <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
                         <label className="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
                             <input
@@ -338,7 +418,7 @@ export default function PromotorTopics() {
                     <div className="flex justify-end gap-2 pt-2">
                         <button
                             type="button"
-                            onClick={() => setIsFormOpen(false)}
+                            onClick={resetForm}
                             className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium cursor-pointer"
                         >
                             Anuluj
@@ -347,7 +427,7 @@ export default function PromotorTopics() {
                             type="submit"
                             className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
                         >
-                            Zapisz temat
+                            {editingTopicId ? "Zapisz zmiany" : "Zapisz temat"}
                         </button>
                     </div>
                 </form>
@@ -423,6 +503,12 @@ export default function PromotorTopics() {
                             </div>
 
                             <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => startEditTopic(topic)}
+                                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
+                                >
+                                    Edytuj
+                                </button>
                                 {topic.zarezerwowany && (
                                     <button
                                         onClick={() => handleReleaseReservation(topic.id)}

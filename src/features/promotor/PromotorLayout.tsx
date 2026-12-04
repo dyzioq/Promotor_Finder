@@ -1,7 +1,20 @@
+import { useEffect, useState } from "react";
 import { Outlet, NavLink } from "react-router-dom";
-import { CURRENT_PROMOTER } from "./mockData";
+import { useAuth } from "../auth/AuthContext"; // dopasuj ścieżkę jeśli inna
+import { promotorApi, type PromotorDto } from "../../api/promotorApi";
 
 export default function PromotorLayout() {
+    const { user } = useAuth();
+    const [promotor, setPromotor] = useState<PromotorDto | null>(null);
+
+    useEffect(() => {
+        if (!user?.promotorId) return;
+        promotorApi
+            .getPromotor(user.promotorId)
+            .then(setPromotor)
+            .catch(() => setPromotor(null));
+    }, [user?.promotorId]);
+
     const linkClass = ({ isActive }: { isActive: boolean }) =>
         `py-3.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
             isActive
@@ -28,8 +41,15 @@ export default function PromotorLayout() {
                     <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">
                         <span className="w-2 h-2 rounded-full bg-emerald-500" />
                         <span>
-              {CURRENT_PROMOTER.degree} <strong className="text-slate-700">{CURRENT_PROMOTER.name}</strong>
-            </span>
+                            {promotor?.tytul ? `${promotor.tytul} ` : ""}
+                            <strong className="text-slate-700">
+                                {promotor
+                                    ? `${promotor.imie} ${promotor.nazwisko}`
+                                    : user
+                                      ? `${user.imie} ${user.nazwisko}`
+                                      : "Promotor"}
+                            </strong>
+                        </span>
                     </div>
                 </div>
             </div>
