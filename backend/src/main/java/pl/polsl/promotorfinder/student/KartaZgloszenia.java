@@ -20,7 +20,8 @@ public class KartaZgloszenia {
     private String kierunek; // np. INF, IDiSI
     private String promotorNazwa;
     private String autorzy; // imię i nazwisko studenta lub lista członków grupy
-
+    private String uwagiPromotora;
+    
     @Column(length = 2000)
     private String zakresPracy;
 
@@ -64,4 +65,14 @@ public class KartaZgloszenia {
 
     public LocalDateTime getDataUtworzenia() { return dataUtworzenia; }
     public void setDataUtworzenia(LocalDateTime dataUtworzenia) { this.dataUtworzenia = dataUtworzenia; }
+
+    private String recenzent;
+
+    @Column(length = 1000)
+
+    public String getRecenzent() { return recenzent; }
+    public void setRecenzent(String recenzent) { this.recenzent = recenzent; }
+
+    public String getUwagiPromotora() { return uwagiPromotora; }
+    public void setUwagiPromotora(String uwagiPromotora) { this.uwagiPromotora = uwagiPromotora; }
 }

@@ -25,6 +25,12 @@ public class Prosba {
 
     public Prosba() {}
 
+    @Column(length = 1000)
+    private String odpowiedzPromotora;
+
+    public String getOdpowiedzPromotora() { return odpowiedzPromotora; }
+    public void setOdpowiedzPromotora(String odpowiedzPromotora) { this.odpowiedzPromotora = odpowiedzPromotora; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 

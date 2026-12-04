@@ -30,7 +30,9 @@ interface StudentContextType {
     selectTopic: (topicId: number, promotorId?: number) => Promise<void>;
     cancelTopicSelection: () => Promise<void>;
     requests: PromoterRequest[];
-    sendRequest: (req: Omit<PromoterRequest, "id" | "createdAt">) => Promise<void>;
+    sendRequest: (
+        req: Omit<PromoterRequest, "id" | "createdAt" | "status" | "promoterReply">
+    ) => Promise<void>;
     generateApplicationCardPdf: (payload: ApplicationCardPayload) => Promise<void>;
 }
 
@@ -116,7 +118,6 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         setSelectedTopicId(topicId);
         if (!currentStudent) return;
 
-        // Najwyższa średnia w grupie (Math.max) lub średnia indywidualna
         const effectiveGpa =
             group && group.members.length > 0
                 ? Math.max(...group.members.map((m) => m.gpa))
@@ -150,7 +151,9 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         }
     };
 
-    const sendRequest = async (req: Omit<PromoterRequest, "id" | "createdAt">) => {
+    const sendRequest = async (
+        req: Omit<PromoterRequest, "id" | "createdAt" | "status" | "promoterReply">
+    ) => {
         if (!currentStudent) return;
 
         try {

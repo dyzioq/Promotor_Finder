@@ -47,4 +47,21 @@ public class TematController {
         temat.setZarezerwowanyDlaEmail(null);
         return tematRepository.save(temat);
     }
+
+    @PutMapping("/{id}")
+public Temat edytujTemat(@PathVariable Long id, @RequestBody Temat dane) {
+    Temat temat = tematRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Nie znaleziono tematu o ID: " + id));
+
+    temat.setTytul(dane.getTytul());
+    temat.setOpis(dane.getOpis());
+    temat.setStopien(dane.getStopien());
+    temat.setGrupowy(dane.isGrupowy());
+    temat.setMinOsob(dane.getMinOsob());
+    temat.setMaxOsob(dane.getMaxOsob());
+    temat.setZarezerwowany(dane.isZarezerwowany());
+    temat.setZarezerwowanyDlaEmail(dane.isZarezerwowany() ? dane.getZarezerwowanyDlaEmail() : null);
+
+    return tematRepository.save(temat);
+}
 }
