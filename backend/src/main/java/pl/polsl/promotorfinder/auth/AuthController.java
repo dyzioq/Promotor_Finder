@@ -1,5 +1,6 @@
 package pl.polsl.promotorfinder.auth;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -16,6 +17,8 @@ import pl.polsl.promotorfinder.student.StudentRepository;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -35,6 +38,9 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EmailVerificationService emailVerificationService;
+
+    @Value("${app.dev-quick-login:true}")
+    private boolean devQuickLoginEnabled;
 
     public AuthController(
             AuthenticationManager authenticationManager,
@@ -57,6 +63,7 @@ public class AuthController {
     public record RegisterRequest(String email, String haslo) {}
     public record VerifyRequest(String email, String kod) {}
     public record LoginRequest(String email, String haslo) {}
+    public record DevAccountDto(String label, String role, String email, String password) {}
 
     public record UserProfileDto(
             Long id,
@@ -233,5 +240,51 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(UserProfileDto.from(user));
+    }
+
+    @GetMapping("/dev-accounts")
+    public List<DevAccountDto> getDevAccounts() {
+        if (!devQuickLoginEnabled) {
+            return List.of();
+        }
+
+        List<DevAccountDto> accounts = new ArrayList<>();
+        accounts.add(new DevAccountDto(
+                "Admin Dziekanatu",
+                "ADMIN",
+                "admin@polsl.pl",
+                "admin123"
+        ));
+
+        promotorRepository.findAll().stream()
+                .filter(p -> p.getEmail() != null && !p.getEmail().isBlank())
+                .findFirst()
+                .ifPresent(p -> accounts.add(new DevAccountDto(
+                        p.getImie() + " " + p.getNazwisko() + " (Promotor)",
+                        "PROMOTOR",
+                        p.getEmail().trim().toLowerCase(),
+                        "promotor123"
+                )));
+
+        accounts.add(new DevAccountDto(
+                "Marek Zając (INF inż.)",
+                "STUDENT",
+                "marek.zajac@polsl.pl",
+                "student123"
+        ));
+        accounts.add(new DevAccountDto(
+                "Anna Kowalczyk (INF mgr)",
+                "STUDENT",
+                "anna.kowalczyk@polsl.pl",
+                "student123"
+        ));
+        accounts.add(new DevAccountDto(
+                "Weronika Jankowska (MAT inż.)",
+                "STUDENT",
+                "weronika.jankowska@polsl.pl",
+                "student123"
+        ));
+
+        return accounts;
     }
 }
