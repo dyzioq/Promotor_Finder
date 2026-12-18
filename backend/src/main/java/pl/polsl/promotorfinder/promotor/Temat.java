@@ -15,7 +15,8 @@ public class Temat {
     @Column(length = 1000)
     private String opis;
 
-    private String stopien; // "inż" lub "mgr"
+    private String kierunek = "Informatyka"; // "Informatyka", "IDiSI", "Matematyka"
+    private String stopien;                  // "inż" lub "mgr"
     private boolean grupowy = true;
     private int minOsob = 1;
     private int maxOsob = 1;
@@ -37,6 +38,9 @@ public class Temat {
 
     public String getOpis() { return opis; }
     public void setOpis(String opis) { this.opis = opis; }
+
+    public String getKierunek() { return kierunek; }
+    public void setKierunek(String kierunek) { this.kierunek = kierunek; }
 
     public String getStopien() { return stopien; }
     public void setStopien(String stopien) { this.stopien = stopien; }

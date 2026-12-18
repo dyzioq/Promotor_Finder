@@ -14,6 +14,7 @@ public class Promotor {
     private String imie;
     private String nazwisko;
     private String katedra;
+    private String domyslnyKierunek = "Informatyka";
 
     @Column(unique = true)
     private String email;
@@ -23,10 +24,8 @@ public class Promotor {
     private int mgrWolne;
     private int mgrWszystkie;
 
-    public Promotor() {
-    }
+    public Promotor() {}
 
-    // Gettery i settery (jeśli masz już je w swojej klasie, zostaw je bez zmian)
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -41,6 +40,9 @@ public class Promotor {
 
     public String getKatedra() { return katedra; }
     public void setKatedra(String katedra) { this.katedra = katedra; }
+
+    public String getDomyslnyKierunek() { return domyslnyKierunek; }
+    public void setDomyslnyKierunek(String domyslnyKierunek) { this.domyslnyKierunek = domyslnyKierunek; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
