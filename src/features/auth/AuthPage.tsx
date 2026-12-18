@@ -1,13 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { getHomePathForRole, useAuth } from "./AuthContext";
+
+import { authApi } from "../../api/authApi";
+import type { DevAccount, UserRole } from "../../api/authApi";
 
 type AuthMode = "login" | "register" | "verify";
 
 const POLSL_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@(student\.)?polsl\.pl$/i;
 
 export default function AuthPage() {
+    const [devAccounts, setDevAccounts] = useState<DevAccount[]>([]);
+
     const navigate = useNavigate();
     const { user, loading, login, register, verify, resendCode } = useAuth();
 
@@ -20,6 +25,14 @@ export default function AuthPage() {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [info, setInfo] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!import.meta.env.DEV) return;
+        authApi
+            .getDevAccounts()
+            .then(setDevAccounts)
+            .catch(() => setDevAccounts([]));
+    }, []);
 
     if (loading) {
         return (
@@ -131,6 +144,30 @@ export default function AuthPage() {
         }
     };
 
+    const handleQuickLogin = async (acc: DevAccount) => {
+        setError(null);
+        setInfo(null);
+        setSubmitting(true);
+        try {
+            const loggedUser = await login(acc.email, acc.password);
+            navigate(getHomePathForRole(loggedUser.rola), { replace: true });
+        } catch (err) {
+            setError(
+                err instanceof ApiError
+                    ? err.message
+                    : "Nie udało się zalogować na konto testowe."
+            );
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const devRoleColors: Record<UserRole, string> = {
+        ADMIN: "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100",
+        PROMOTOR: "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100",
+        STUDENT: "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100",
+    };
+
     const inputClass =
         "w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
 
@@ -224,11 +261,29 @@ export default function AuthPage() {
                             {submitting ? "Logowanie..." : "Zaloguj się"}
                         </button>
 
-                        <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
-                            <p className="font-semibold text-slate-600">Dane testowe:</p>
-                            <p>Admin: <span className="font-mono">admin@polsl.pl</span> / <span className="font-mono">admin123</span></p>
-                            <p>Student (do rejestracji): <span className="font-mono">pawel.nowak@polsl.pl</span></p>
-                        </div>
+                        {import.meta.env.DEV && devAccounts.length > 0 && (
+                            <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                                    Szybkie logowanie (DEV)
+                                </p>
+                                <div className="grid grid-cols-1 gap-2">
+                                    {devAccounts.map((acc) => (
+                                        <button
+                                            key={acc.email}
+                                            type="button"
+                                            disabled={submitting}
+                                            onClick={() => handleQuickLogin(acc)}
+                                            className={`w-full px-3 py-2 rounded-lg border text-left text-xs font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50 ${devRoleColors[acc.role]}`}
+                                        >
+                                            <span className="truncate font-semibold">{acc.label}</span>
+                                            <span className="text-[10px] font-mono opacity-80 shrink-0">
+                        {acc.role}
+                      </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </form>
                 )}
 
