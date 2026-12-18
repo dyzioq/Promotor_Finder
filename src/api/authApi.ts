@@ -2,6 +2,13 @@ import { apiClient } from "./client";
 
 export type UserRole = "STUDENT" | "PROMOTOR" | "ADMIN";
 
+export interface DevAccount {
+    label: string;
+    role: UserRole;
+    email: string;
+    password: string;
+}
+
 export interface UserProfile {
     id: number;
     email: string;
@@ -23,6 +30,8 @@ export interface RegisterResponse {
 }
 
 export const authApi = {
+    getDevAccounts: () => apiClient.get<DevAccount[]>("/auth/dev-accounts"),
+
     login: (email: string, haslo: string) =>
         apiClient.post<AuthResponse>("/auth/login", { email, haslo }),
 

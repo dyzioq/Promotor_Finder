@@ -42,6 +42,55 @@ public class DataInitializer implements CommandLineRunner {
         this.passwordEncoder = passwordEncoder;
     }
 
+    private void createDevTestAccounts() {
+        // 1. Aktywne konto dla pierwszego promotora z bazy Excel
+        promotorRepository.findAll().stream()
+                .filter(p -> p.getEmail() != null && !p.getEmail().isBlank())
+                .findFirst()
+                .ifPresent(p -> {
+                    String email = p.getEmail().trim().toLowerCase();
+                    if (!uzytkownikRepository.existsByEmail(email)) {
+                        uzytkownikRepository.save(new Uzytkownik(
+                                email,
+                                passwordEncoder.encode("promotor123"),
+                                p.getImie(),
+                                p.getNazwisko(),
+                                Role.PROMOTOR,
+                                null,
+                                p.getId(),
+                                true
+                        ));
+                        System.out.println("Utworzono konto testowe promotora (" + email + " / promotor123).");
+                    }
+                });
+
+        // 2. Aktywne konta testowe studentów (różne kierunki i stopnie)
+        List<String> devStudentEmails = List.of(
+                "marek.zajac@polsl.pl",        // Informatyka, inż
+                "anna.kowalczyk@polsl.pl",     // Informatyka, mgr
+                "weronika.jankowska@polsl.pl"  // Matematyka, inż
+        );
+
+        studentRepository.findAll().stream()
+                .filter(s -> s.getEmail() != null && devStudentEmails.contains(s.getEmail().toLowerCase()))
+                .forEach(s -> {
+                    String email = s.getEmail().trim().toLowerCase();
+                    if (!uzytkownikRepository.existsByEmail(email)) {
+                        uzytkownikRepository.save(new Uzytkownik(
+                                email,
+                                passwordEncoder.encode("student123"),
+                                s.getImie(),
+                                s.getNazwisko(),
+                                Role.STUDENT,
+                                s.getId(),
+                                null,
+                                true
+                        ));
+                        System.out.println("Utworzono konto testowe studenta (" + email + " / student123).");
+                    }
+                });
+    }
+
     @Override
     public void run(String... args) throws Exception {
         if (promotorRepository.count() == 0) {
@@ -127,6 +176,7 @@ public class DataInitializer implements CommandLineRunner {
             ));
             System.out.println("Utworzono domyślne konto administratora (admin@polsl.pl / admin123).");
         }
+        createDevTestAccounts();
     }
 
     private String detectDefaultMajor(String katedra) {
