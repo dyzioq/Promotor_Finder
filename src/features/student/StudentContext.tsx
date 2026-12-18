@@ -118,9 +118,15 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         setSelectedTopicId(topicId);
         if (!currentStudent) return;
 
+        // Średnia średnich członków grupy (lub średnia indywidualna)
         const effectiveGpa =
             group && group.members.length > 0
-                ? Math.max(...group.members.map((m) => m.gpa))
+                ? Number(
+                    (
+                        group.members.reduce((sum, m) => sum + m.gpa, 0) /
+                        group.members.length
+                    ).toFixed(2)
+                )
                 : currentStudent.srednia;
 
         try {

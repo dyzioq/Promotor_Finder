@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { studentApi } from "../../api/studentApi";
 import type { Promotor } from "../../api/studentApi";
+import { useStudent } from "./StudentContext";
 
 export default function StudentPanel() {
     const navigate = useNavigate();
+    const { currentStudent } = useStudent();
+
     const [promoters, setPromoters] = useState<Promotor[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -12,6 +15,12 @@ export default function StudentPanel() {
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedDepartment, setSelectedDepartment] = useState("all");
     const [studentDegree, setStudentDegree] = useState<"inż" | "mgr">("inż");
+
+    useEffect(() => {
+        if (currentStudent?.stopien === "inż" || currentStudent?.stopien === "mgr") {
+            setStudentDegree(currentStudent.stopien);
+        }
+    }, [currentStudent?.stopien]);
 
     useEffect(() => {
         let isMounted = true;
@@ -76,8 +85,21 @@ export default function StudentPanel() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Wybór Promotora</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Wybierz prowadzącego, aby przejrzeć dostępne tematy prac dyplomowych.
+                        Wybierz prowadzącego, aby przejrzeć dostępne tematy dla Twojego kierunku.
                     </p>
+                    {currentStudent && (
+                        <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
+                            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold border border-blue-100">
+                                Kierunek: {currentStudent.kierunek}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+                                Stopień: {currentStudent.stopien === "inż" ? "I st. (inż.)" : "II st. (mgr)"}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+                                Forma: {currentStudent.forma}
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Segmentowy przełącznik stopnia */}
@@ -159,12 +181,19 @@ export default function StudentPanel() {
                                     </div>
                                 </div>
 
-                                <p className="text-xs text-slate-400 mt-3 truncate">📧 {promoter.email}</p>
+                                <div className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-400">
+                                    <span className="truncate">📧 {promoter.email}</span>
+                                    {promoter.domyslnyKierunek && (
+                                        <span className="shrink-0 px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                                            {promoter.domyslnyKierunek}
+                                        </span>
+                                    )}
+                                </div>
 
                                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-sm">
-                  <span className="text-slate-600">
-                    Miejsca ({studentDegree === "inż" ? "inż." : "mgr"}):
-                  </span>
+                                    <span className="text-slate-600">
+                                        Miejsca ({studentDegree === "inż" ? "inż." : "mgr"}):
+                                    </span>
                                     <span
                                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                                             availableCount > 0
@@ -172,8 +201,8 @@ export default function StudentPanel() {
                                                 : "bg-slate-100 text-slate-500"
                                         }`}
                                     >
-                    {availableCount} wolnych / {totalCount}
-                  </span>
+                                        {availableCount} wolnych / {totalCount}
+                                    </span>
                                 </div>
                             </div>
 

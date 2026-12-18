@@ -6,6 +6,9 @@ export interface StudentApi {
     nazwisko: string;
     email: string;
     srednia: number;
+    kierunek: string;
+    stopien: "inż" | "mgr";
+    forma: string;
 }
 
 export interface GroupMember {
@@ -90,6 +93,7 @@ export interface Promotor {
     imie: string;
     nazwisko: string;
     katedra: string;
+    domyslnyKierunek?: string;
     email: string;
     inzWolne: number;
     inzWszystkie: number;
@@ -101,6 +105,7 @@ export interface Temat {
     id: number;
     tytul: string;
     opis: string;
+    kierunek?: string;
     stopien: "inż" | "mgr";
     grupowy: boolean;
     minOsob: number;
@@ -207,10 +212,19 @@ export const studentApi = {
         }
     },
 
-    getTopicsByPromoter: (promoterId: number, degree: "inż" | "mgr") =>
-        apiClient.get<Temat[]>(
-            `/tematy/promotor/${promoterId}?stopien=${encodeURIComponent(degree)}`
-        ),
+    getTopicsByPromoter: (
+        promoterId: number,
+        degree: "inż" | "mgr",
+        kierunek?: string
+    ) => {
+        const params = new URLSearchParams({ stopien: degree });
+        if (kierunek) {
+            params.set("kierunek", kierunek);
+        }
+        return apiClient.get<Temat[]>(
+            `/tematy/promotor/${promoterId}?${params.toString()}`
+        );
+    },
 
     getTopicRanking: (topicId: number) =>
         apiClient.get<RankingEntry[]>(`/zgloszenia/temat/${topicId}`),

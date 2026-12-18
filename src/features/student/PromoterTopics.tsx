@@ -32,14 +32,22 @@ export default function PromoterTopics() {
         useState<PromoterRequest["type"]>("increase_group_limit");
     const [requestMessage, setRequestMessage] = useState("");
 
-    const studentDegree = (searchParams.get("degree") as "inż" | "mgr") || "inż";
+    const studentDegree =
+        (searchParams.get("degree") as "inż" | "mgr") ||
+        currentStudent?.stopien ||
+        "inż";
+    const studentMajor = currentStudent?.kierunek;
     const id = Number(promoterId);
 
     const refreshTopics = useCallback(async () => {
         if (!id) return;
-        const updatedTopics = await studentApi.getTopicsByPromoter(id, studentDegree);
+        const updatedTopics = await studentApi.getTopicsByPromoter(
+            id,
+            studentDegree,
+            studentMajor
+        );
         setTopics(updatedTopics);
-    }, [id, studentDegree]);
+    }, [id, studentDegree, studentMajor]);
 
     useEffect(() => {
         if (!id) {
@@ -52,7 +60,7 @@ export default function PromoterTopics() {
 
         Promise.all([
             studentApi.getPromoterById(id),
-            studentApi.getTopicsByPromoter(id, studentDegree),
+            studentApi.getTopicsByPromoter(id, studentDegree, studentMajor),
         ])
             .then(([promoterData, topicsData]) => {
                 if (!isMounted) return;
@@ -71,7 +79,7 @@ export default function PromoterTopics() {
         return () => {
             isMounted = false;
         };
-    }, [id, studentDegree]);
+    }, [id, studentDegree, studentMajor]);
 
     const loadRanking = async (topicId: number) => {
         try {
@@ -105,6 +113,15 @@ export default function PromoterTopics() {
         );
     }
 
+    const formatGroupLimit = (topic: Temat) => {
+        const hasMin = topic.minOsob > 0;
+        const hasMax = topic.maxOsob > 0;
+        if (hasMin && hasMax) return `${topic.minOsob}–${topic.maxOsob} os.`;
+        if (hasMin) return `od ${topic.minOsob} os.`;
+        if (hasMax) return `do ${topic.maxOsob} os.`;
+        return "bez limitu";
+    };
+
     const getEnrollmentStatus = (topic: Temat): { canEnroll: boolean; reason?: string } => {
         const isReservedForMe =
             topic.zarezerwowany &&
@@ -129,10 +146,12 @@ export default function PromoterTopics() {
                     reason: "Najpierw zamknij i zatwierdź skład grupy w zakładce 'Moja Grupa Projektowa'.",
                 };
             }
-            if (group.members.length < topic.minOsob || group.members.length > topic.maxOsob) {
+            const belowMin = topic.minOsob > 0 && group.members.length < topic.minOsob;
+            const aboveMax = topic.maxOsob > 0 && group.members.length > topic.maxOsob;
+            if (belowMin || aboveMax) {
                 return {
                     canEnroll: false,
-                    reason: `Liczba osób w grupie (${group.members.length}) nie mieści się w limicie (${topic.minOsob}-${topic.maxOsob}).`,
+                    reason: `Liczba osób w grupie (${group.members.length}) nie mieści się w limicie (${formatGroupLimit(topic)}).`,
                 };
             }
         }
@@ -198,11 +217,16 @@ export default function PromoterTopics() {
                     </p>
                     <h1 className="text-2xl font-bold text-slate-900 mt-0.5">{promoterFullName}</h1>
                     <p className="text-sm text-slate-600 mt-1">{promoter.katedra}</p>
-                    <div className="flex flex-wrap items-center gap-3 mt-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-2.5 mt-3 text-xs">
                         <span className="text-slate-500">📧 {promoter.email}</span>
                         <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">
-              Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
-            </span>
+                            Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
+                        </span>
+                        {studentMajor && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+                                Kierunek: {studentMajor}
+                            </span>
+                        )}
                     </div>
                 </div>
 
@@ -275,37 +299,42 @@ export default function PromoterTopics() {
                         >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <h3 className="text-lg font-bold text-slate-900">{topic.tytul}</h3>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     {isSelectedByMe && (
                                         <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">
-                      ✅ Twój wybór
-                    </span>
+                                            ✅ Twój wybór
+                                        </span>
                                     )}
                                     {isReservedForMe && !isSelectedByMe && (
                                         <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">
-                      ⭐ Zarezerwowany dla Ciebie
-                    </span>
+                                            ⭐ Zarezerwowany dla Ciebie
+                                        </span>
+                                    )}
+                                    {topic.kierunek && (
+                                        <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-medium">
+                                            {topic.kierunek}
+                                        </span>
                                     )}
                                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                    {topic.grupowy
-                        ? `👥 Grupowa (${topic.minOsob}–${topic.maxOsob} os.)`
-                        : "👤 Indywidualna"}
-                  </span>
+                                        {topic.grupowy
+                                            ? `👥 Grupowa (${formatGroupLimit(topic)})`
+                                            : "👤 Indywidualna"}
+                                    </span>
                                 </div>
                             </div>
 
                             <p className="text-sm text-slate-600 mt-2.5 leading-relaxed">{topic.opis}</p>
 
                             <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                <span>
-                  📊 Liczba chętnych:{" "}
-                    <strong className="text-slate-800">{topic.liczbaChetnych}</strong>
-                    {topic.liczbaChetnych > 1 && (
-                        <span className="ml-1.5 text-amber-700 font-medium">
-                      (konkurs średnich)
-                    </span>
-                    )}
-                </span>
+                                <span>
+                                    📊 Liczba chętnych:{" "}
+                                    <strong className="text-slate-800">{topic.liczbaChetnych}</strong>
+                                    {topic.liczbaChetnych > 1 && (
+                                        <span className="ml-1.5 text-amber-700 font-medium">
+                                            (konkurs średnich)
+                                        </span>
+                                    )}
+                                </span>
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -457,7 +486,8 @@ export default function PromoterTopics() {
                 {topics.length === 0 && (
                     <div className="bg-white rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
                         Ten promotor nie zgłosił żadnych tematów dla studiów{" "}
-                        {studentDegree === "inż" ? "inżynierskich" : "magisterskich"}.
+                        {studentDegree === "inż" ? "inżynierskich" : "magisterskich"}
+                        {studentMajor ? ` na kierunku ${studentMajor}` : ""}.
                     </div>
                 )}
             </div>
@@ -469,9 +499,9 @@ export default function PromoterTopics() {
                     <ul className="divide-y divide-slate-100 text-sm">
                         {promoterRequests.map((req) => (
                             <li key={req.id} className="py-2.5 flex gap-3">
-                <span className="text-xs font-mono text-slate-400 shrink-0">
-                  {req.createdAt}
-                </span>
+                                <span className="text-xs font-mono text-slate-400 shrink-0">
+                                    {req.createdAt}
+                                </span>
                                 <span className="text-slate-700">{req.message}</span>
                             </li>
                         ))}

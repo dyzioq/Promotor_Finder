@@ -14,7 +14,11 @@ export default function StudentGroup() {
 
     // Studenci, których można zaprosić (nie należą jeszcze do bieżącej grupy)
     const invitableStudents = availableStudents.filter(
-        (s) => !group?.members.some((m) => m.id === s.id)
+        (s) =>
+            !group?.members.some((m) => m.id === s.id) &&
+            (!currentStudent ||
+                (s.kierunek === currentStudent.kierunek &&
+                    s.stopien === currentStudent.stopien))
     );
 
     // Ustaw domyślnego kandydata na liście rozwijanej
@@ -140,7 +144,10 @@ export default function StudentGroup() {
 
     const groupGpa =
         group && group.members.length > 0
-            ? Math.max(...group.members.map((m) => m.gpa)).toFixed(2)
+            ? (
+                group.members.reduce((sum, m) => sum + m.gpa, 0) /
+                group.members.length
+            ).toFixed(2)
             : "0.00";
 
     const allConfirmed = group?.members.every((m) => m.status === "confirmed") ?? false;
@@ -233,7 +240,7 @@ export default function StudentGroup() {
                         </div>
 
                         <div className="bg-white/80 rounded-lg px-4 py-3 border border-slate-200/80 md:text-right shrink-0">
-                            <div className="text-xs font-medium text-slate-500">Średnia grupy (max)</div>
+                            <div className="text-xs font-medium text-slate-500">Średnia grupy</div>
                             <div className="text-2xl font-bold text-blue-700">{groupGpa}</div>
                             <div className="text-xs text-slate-500">
                                 Osób: {group.members.length} (zalecane 2–5)
@@ -275,14 +282,9 @@ export default function StudentGroup() {
                                         </td>
                                         <td className="px-6 py-4 font-medium text-slate-900">
                                             {member.gpa.toFixed(2)}
-                                            {member.gpa.toFixed(2) === groupGpa && (
-                                                <span className="ml-2 px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-semibold">
-                            Najwyższa
-                          </span>
-                                            )}
                                         </td>
                                         <td className="px-6 py-4">
-                                            {member.status === "confirmed" ? (
+                                        {member.status === "confirmed" ? (
                                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
                             ✅ Potwierdzony
                           </span>
