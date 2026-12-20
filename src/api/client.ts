@@ -113,4 +113,9 @@ export const apiClient = {
 
         return response.blob();
     },
+    postFormData: <T>(endpoint: string, formData: FormData) =>
+        request<T>(endpoint, {
+            method: "POST",
+            body: formData,
+        }),
 };
