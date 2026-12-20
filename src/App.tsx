@@ -14,9 +14,10 @@ import PromotorLayout from "./features/promotor/PromotorLayout";
 import PromotorTopics from "./features/promotor/PromotorTopics";
 import PromotorRequests from "./features/promotor/PromotorRequests";
 import PromotorCards from "./features/promotor/PromotorCards";
+import KierownikTematy from "./features/promotor/KierownikTematy";
 
 import AdminLayout from "./features/admin/AdminLayout";
-import AdminStages from "./features/admin/AdminStages";
+import AdminHarmonogram from "./features/admin/AdminHarmonogram";
 import AdminAllocation from "./features/admin/AdminAllocation";
 import AdminUsers from "./features/admin/AdminUsers";
 
@@ -54,16 +55,17 @@ export default function App() {
                                     <Route index element={<PromotorTopics />} />
                                     <Route path="requests" element={<PromotorRequests />} />
                                     <Route path="cards" element={<PromotorCards />} />
+                                    <Route path="verification" element={<KierownikTematy />} />
                                 </Route>
                             </Route>
 
                             {/* Ścieżki i układ Admina */}
                             <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
                                 <Route path="admin" element={<AdminLayout />}>
-                                    <Route index element={<AdminStages />} />
-                                    <Route path="/admin/users" element={<AdminUsers />} />
+                                    <Route index element={<AdminHarmonogram />} />
+                                    <Route path="users" element={<AdminUsers />} />
                                     <Route path="allocation" element={<AdminAllocation />} />
-                                    <Route path="/admin/users" element={<AdminUsers />} />
+                                    <Route path="verification" element={<KierownikTematy />} />
                                 </Route>
                             </Route>
                         </Route>

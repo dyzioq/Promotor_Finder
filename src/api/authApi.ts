@@ -17,6 +17,8 @@ export interface UserProfile {
     rola: UserRole;
     studentId: number | null;
     promotorId: number | null;
+    kierownikKatedry?: boolean;
+    katedra?: string | null;
 }
 
 export interface AuthResponse {

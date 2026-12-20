@@ -36,6 +36,11 @@ export default function PromotorLayout() {
                         <NavLink to="/promotor/cards" className={linkClass}>
                             📄 Karty Zgłoszeń
                         </NavLink>
+                        {user?.kierownikKatedry && (
+                            <NavLink to="/promotor/verification" className={linkClass}>
+                                Weryfikacja tematów ({user.katedra})
+                            </NavLink>
+                        )}
                     </nav>
 
                     <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">

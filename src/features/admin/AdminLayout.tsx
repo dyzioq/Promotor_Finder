@@ -22,6 +22,9 @@ export default function AdminLayout() {
                         <NavLink to="/admin/allocation" className={linkClass}>
                             🏆 Konkurs Średnich
                         </NavLink>
+                        <NavLink to="/admin/verification" className={linkClass}>
+                            Weryfikacja tematów (RMS1)
+                        </NavLink>
                     </nav>
 
                     <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">
