@@ -18,6 +18,7 @@ import PromotorCards from "./features/promotor/PromotorCards";
 import AdminLayout from "./features/admin/AdminLayout";
 import AdminStages from "./features/admin/AdminStages";
 import AdminAllocation from "./features/admin/AdminAllocation";
+import AdminUsers from "./features/admin/AdminUsers";
 
 function RoleHomeRedirect() {
     const { user } = useAuth();
@@ -60,11 +61,9 @@ export default function App() {
                             <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
                                 <Route path="admin" element={<AdminLayout />}>
                                     <Route index element={<AdminStages />} />
-                                    <Route
-                                        path="users"
-                                        element={<div className="text-slate-500">Użytkownicy i limity (w budowie)</div>}
-                                    />
+                                    <Route path="/admin/users" element={<AdminUsers />} />
                                     <Route path="allocation" element={<AdminAllocation />} />
+                                    <Route path="/admin/users" element={<AdminUsers />} />
                                 </Route>
                             </Route>
                         </Route>
