@@ -37,6 +37,14 @@ public class Promotor {
         return t.contains("dr hab") || t.contains("prof");
     }
 
+    public String getPelnaNazwa() {
+        String base = java.util.stream.Stream.of(tytul, imie, nazwisko)
+                .filter(s -> s != null && !s.isBlank())
+                .map(String::trim)
+                .collect(java.util.stream.Collectors.joining(" "));
+        return pps ? base + ", prof. PŚ" : base;
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
