@@ -15,6 +15,11 @@ public class Promotor {
     private String nazwisko;
     private String katedra;
     private String domyslnyKierunek = "Informatyka";
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean pps = false;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean kierownikKatedry = false;
 
     @Column(unique = true)
     private String email;
@@ -25,6 +30,12 @@ public class Promotor {
     private int mgrWszystkie;
 
     public Promotor() {}
+
+    public boolean isSamodzielny() {
+        if (tytul == null) return false;
+        String t = tytul.toLowerCase();
+        return t.contains("dr hab") || t.contains("prof");
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -43,6 +54,12 @@ public class Promotor {
 
     public String getDomyslnyKierunek() { return domyslnyKierunek; }
     public void setDomyslnyKierunek(String domyslnyKierunek) { this.domyslnyKierunek = domyslnyKierunek; }
+
+    public boolean isPps() { return pps; }
+    public void setPps(boolean pps) { this.pps = pps; }
+
+    public boolean isKierownikKatedry() { return kierownikKatedry; }
+    public void setKierownikKatedry(boolean kierownikKatedry) { this.kierownikKatedry = kierownikKatedry; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
