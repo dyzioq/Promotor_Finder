@@ -10,11 +10,25 @@ export interface PromotorAdmin {
     pps: boolean;
     kierownikKatedry: boolean;
     samodzielny?: boolean;
+    pelnaNazwa?: string;
     email: string;
     inzWolne: number;
     inzWszystkie: number;
     mgrWolne: number;
     mgrWszystkie: number;
+}
+
+export function formatPromoterName(p: {
+    tytul?: string | null;
+    imie?: string | null;
+    nazwisko?: string | null;
+    pps?: boolean;
+}): string {
+    const base = [p.tytul, p.imie, p.nazwisko]
+        .filter((part): part is string => Boolean(part && part.trim()))
+        .map((part) => part.trim())
+        .join(" ");
+    return p.pps ? `${base}, prof. PŚ` : base;
 }
 
 export interface StudentAdmin {

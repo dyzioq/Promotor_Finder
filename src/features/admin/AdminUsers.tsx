@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { adminApi } from "../../api/adminApi";
+import { adminApi, formatPromoterName } from "../../api/adminApi";
 import type { AdminAccount, PromotorAdmin, StudentAdmin } from "../../api/adminApi";
 import { ApiError } from "../../api/client";
 
@@ -9,7 +9,7 @@ const MAJORS = ["Informatyka", "IDiSI", "Matematyka"];
 const DEGREES = ["inż", "lic", "mgr"];
 const FORMS = ["stacjonarne", "niestacjonarne"];
 
-const emptyPromoterForm = (): Omit<PromotorAdmin, "id" | "samodzielny"> => ({
+const emptyPromoterForm = (): Omit<PromotorAdmin, "id" | "samodzielny" | "pelnaNazwa"> => ({
     tytul: "dr inż.",
     imie: "",
     nazwisko: "",
@@ -658,7 +658,7 @@ export default function AdminUsers() {
                                             setPromoterForm({ ...promoterForm, pps: e.target.checked })
                                         }
                                     />
-                                    <span>PPS</span>
+                                    <span>prof. PŚ (pps)</span>
                                 </label>
                             </div>
 
@@ -719,7 +719,7 @@ export default function AdminUsers() {
                                 <tr key={p.id} className="hover:bg-slate-50/70">
                                     <td className="px-4 py-3">
                                         <div className="font-semibold text-slate-900">
-                                            {p.tytul} {p.imie} {p.nazwisko}
+                                            {formatPromoterName(p)}
                                         </div>
                                         <div className="text-xs text-slate-500">{p.email}</div>
                                     </td>
@@ -741,7 +741,7 @@ export default function AdminUsers() {
                                             )}
                                             {p.pps && (
                                                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
-                                                        PPS
+                                                        prof. PŚ
                                                     </span>
                                             )}
                                         </div>
