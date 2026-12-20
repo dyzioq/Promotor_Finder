@@ -16,13 +16,20 @@ public class Temat {
     private String opis;
 
     private String kierunek = "Informatyka"; // "Informatyka", "IDiSI", "Matematyka"
-    private String stopien;                  // "inż" lub "mgr"
+    private String stopien;                  // "inż", "lic" lub "mgr"
     private boolean grupowy = true;
     private int minOsob = 1;
     private int maxOsob = 1;
     private boolean zarezerwowany = false;
     private String zarezerwowanyDlaEmail;
     private int liczbaChetnych = 0;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "varchar(32) default 'ZATWIERDZONY'")
+    private StatusTematu statusWeryfikacji = StatusTematu.ZATWIERDZONY;
+
+    @Column(length = 1000)
+    private String komentarzKierownika;
 
     @ManyToOne
     @JoinColumn(name = "promotor_id", nullable = false)
@@ -65,4 +72,10 @@ public class Temat {
 
     public Promotor getPromotor() { return promotor; }
     public void setPromotor(Promotor promotor) { this.promotor = promotor; }
+
+    public StatusTematu getStatusWeryfikacji() { return statusWeryfikacji; }
+    public void setStatusWeryfikacji(StatusTematu statusWeryfikacji) { this.statusWeryfikacji = statusWeryfikacji; }
+
+    public String getKomentarzKierownika() { return komentarzKierownika; }
+    public void setKomentarzKierownika(String komentarzKierownika) { this.komentarzKierownika = komentarzKierownika; }
 }

@@ -72,22 +72,35 @@ public class AuthController {
             String nazwisko,
             Role rola,
             Long studentId,
-            Long promotorId
-    ) {
-        public static UserProfileDto from(Uzytkownik u) {
-            return new UserProfileDto(
-                    u.getId(),
-                    u.getEmail(),
-                    u.getImie(),
-                    u.getNazwisko(),
-                    u.getRola(),
-                    u.getStudentId(),
-                    u.getPromotorId()
-            );
-        }
-    }
+            Long promotorId,
+            boolean kierownikKatedry,
+            String katedra
+    ) {}
 
     public record AuthResponse(String token, UserProfileDto user) {}
+
+    private UserProfileDto toProfileDto(Uzytkownik u) {
+        boolean isKk = false;
+        String katedra = null;
+        if (u.getPromotorId() != null) {
+            Promotor p = promotorRepository.findById(u.getPromotorId()).orElse(null);
+            if (p != null) {
+                isKk = p.isKierownikKatedry();
+                katedra = p.getKatedra();
+            }
+        }
+        return new UserProfileDto(
+                u.getId(),
+                u.getEmail(),
+                u.getImie(),
+                u.getNazwisko(),
+                u.getRola(),
+                u.getStudentId(),
+                u.getPromotorId(),
+                isKk,
+                katedra
+        );
+    }
 
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
@@ -168,7 +181,7 @@ public class AuthController {
 
         if (user.isAktywny()) {
             String token = jwtService.generateToken(user);
-            return ResponseEntity.ok(new AuthResponse(token, UserProfileDto.from(user)));
+            return ResponseEntity.ok(new AuthResponse(token, toProfileDto(user)));
         }
 
         if (user.getKodWeryfikacyjny() == null || !user.getKodWeryfikacyjny().equals(request.kod())) {
@@ -187,7 +200,7 @@ public class AuthController {
         uzytkownikRepository.save(user);
 
         String token = jwtService.generateToken(user);
-        return ResponseEntity.ok(new AuthResponse(token, UserProfileDto.from(user)));
+        return ResponseEntity.ok(new AuthResponse(token, toProfileDto(user)));
     }
 
     @PostMapping("/resend-code")
@@ -231,7 +244,7 @@ public class AuthController {
         Uzytkownik user = uzytkownikRepository.findByEmail(email).orElseThrow();
         String token = jwtService.generateToken(user);
 
-        return ResponseEntity.ok(new AuthResponse(token, UserProfileDto.from(user)));
+        return ResponseEntity.ok(new AuthResponse(token, toProfileDto(user)));
     }
 
     @GetMapping("/me")
@@ -239,7 +252,7 @@ public class AuthController {
         if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return ResponseEntity.ok(UserProfileDto.from(user));
+        return ResponseEntity.ok(toProfileDto(user));
     }
 
     @GetMapping("/dev-accounts")
@@ -260,7 +273,7 @@ public class AuthController {
                 .filter(p -> p.getEmail() != null && !p.getEmail().isBlank())
                 .findFirst()
                 .ifPresent(p -> accounts.add(new DevAccountDto(
-                        p.getImie() + " " + p.getNazwisko() + " (Promotor)",
+                        p.getPelnaNazwa() + " (Promotor)",
                         "PROMOTOR",
                         p.getEmail().trim().toLowerCase(),
                         "promotor123"
