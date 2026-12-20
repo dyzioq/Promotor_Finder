@@ -1,4 +1,7 @@
 import { apiClient } from "./client";
+import type { StatusTematu } from "./harmonogramApi";
+
+export type StopienTematu = "inż" | "lic" | "mgr";
 
 export interface PromotorDto {
     id: number;
@@ -11,19 +14,25 @@ export interface PromotorDto {
     inzWszystkie: number;
     mgrWolne: number;
     mgrWszystkie: number;
+    domyslnyKierunek?: string;
+    pps?: boolean;
+    kierownikKatedry?: boolean;
 }
 
 export interface TematDto {
     id: number;
     tytul: string;
     opis: string;
-    stopien: "inż" | "mgr";
+    stopien: StopienTematu;
     grupowy: boolean;
     minOsob: number;
     maxOsob: number;
     zarezerwowany: boolean;
     zarezerwowanyDlaEmail?: string | null;
     liczbaChetnych: number;
+    kierunek?: string;
+    statusWeryfikacji?: StatusTematu;
+    komentarzKierownika?: string | null;
 }
 
 export type TematPayload = Omit<TematDto, "id" | "liczbaChetnych"> & {

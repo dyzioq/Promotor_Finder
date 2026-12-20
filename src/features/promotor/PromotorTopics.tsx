@@ -1,21 +1,53 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
-import { promotorApi, type PromotorDto, type TematDto } from "../../api/promotorApi";
+import { formatPromoterName } from "../../api/adminApi";
+import { harmonogramApi, type HarmonogramDto, type StatusTematu } from "../../api/harmonogramApi";
+import {
+    promotorApi,
+    type PromotorDto,
+    type StopienTematu,
+    type TematDto,
+} from "../../api/promotorApi";
+
+const MAJORS = ["Informatyka", "IDiSI", "Matematyka"];
+
+const VERIFICATION_BADGE: Record<StatusTematu, { label: string; className: string }> = {
+    OCZEKUJE: {
+        label: "⏳ Oczekuje na weryfikację",
+        className: "bg-amber-50 text-amber-800 border-amber-200",
+    },
+    ZATWIERDZONY: {
+        label: "✓ Zatwierdzony",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    },
+    DO_POPRAWY: {
+        label: "↩ Do poprawy",
+        className: "bg-rose-50 text-rose-700 border-rose-200",
+    },
+};
+
+const DEGREE_LABEL: Record<StopienTematu, string> = {
+    "inż": "Inżynierska",
+    lic: "Licencjacka",
+    mgr: "Magisterska",
+};
 
 export default function PromotorTopics() {
     const { user } = useAuth();
     const [currentPromoter, setCurrentPromoter] = useState<PromotorDto | null>(null);
+    const [harmonogram, setHarmonogram] = useState<HarmonogramDto | null>(null);
     const [topics, setTopics] = useState<TematDto[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [degreeFilter, setDegreeFilter] = useState<"all" | "inż" | "mgr">("all");
+    const [degreeFilter, setDegreeFilter] = useState<"all" | StopienTematu>("all");
 
     // Formularz tematu (dodawanie / edycja)
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingTopicId, setEditingTopicId] = useState<number | null>(null);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
-    const [degreeType, setDegreeType] = useState<"inż" | "mgr">("inż");
+    const [kierunek, setKierunek] = useState("Informatyka");
+    const [degreeType, setDegreeType] = useState<StopienTematu>("inż");
     const [isGroup, setIsGroup] = useState(true);
     const [minMembers, setMinMembers] = useState(2);
     const [maxMembers, setMaxMembers] = useState(4);
@@ -38,12 +70,15 @@ export default function PromotorTopics() {
         Promise.all([
             promotorApi.getPromotor(promotorId),
             promotorApi.getTopics(promotorId),
+            harmonogramApi.getHarmonogram().catch(() => null),
         ])
-            .then(([promoterData, topicsData]) => {
+            .then(([promoterData, topicsData, harmonogramData]) => {
                 setCurrentPromoter(promoterData);
                 setEditInzLimit(promoterData.inzWszystkie);
                 setEditMgrLimit(promoterData.mgrWszystkie);
+                setKierunek(promoterData.domyslnyKierunek || "Informatyka");
                 setTopics(topicsData);
+                setHarmonogram(harmonogramData);
             })
             .catch((err) => {
                 setError(err instanceof Error ? err.message : "Błąd pobierania danych.");
@@ -51,10 +86,17 @@ export default function PromotorTopics() {
             .finally(() => setLoading(false));
     }, [user?.promotorId]);
 
+    const canModifyTopics =
+        !harmonogram ||
+        !harmonogram.wymuszajEtapy ||
+        harmonogram.aktualnyEtap === "ETAP_1_TEMATY" ||
+        harmonogram.aktualnyEtap === "ETAP_1_5_RMS1";
+
     const inzLimit = currentPromoter?.inzWszystkie ?? 0;
     const mgrLimit = currentPromoter?.mgrWszystkie ?? 0;
 
-    const inzCount = topics.filter((t) => t.stopien === "inż").length;
+    // Limit I stopnia obejmuje zarówno prace inżynierskie, jak i licencjackie
+    const firstCycleCount = topics.filter((t) => t.stopien === "inż" || t.stopien === "lic").length;
     const mgrCount = topics.filter((t) => t.stopien === "mgr").length;
 
     const filteredTopics = topics.filter(
@@ -65,7 +107,8 @@ export default function PromotorTopics() {
         setEditingTopicId(null);
         setTitle("");
         setDescription("");
-        setDegreeType("inż");
+        setKierunek(currentPromoter?.domyslnyKierunek || "Informatyka");
+        setDegreeType(currentPromoter?.domyslnyKierunek === "Matematyka" ? "lic" : "inż");
         setIsGroup(true);
         setMinMembers(2);
         setMaxMembers(4);
@@ -78,6 +121,7 @@ export default function PromotorTopics() {
         setEditingTopicId(topic.id);
         setTitle(topic.tytul);
         setDescription(topic.opis);
+        setKierunek(topic.kierunek || currentPromoter?.domyslnyKierunek || "Informatyka");
         setDegreeType(topic.stopien);
         setIsGroup(topic.grupowy);
         setMinMembers(topic.grupowy ? topic.minOsob : 2);
@@ -108,12 +152,13 @@ export default function PromotorTopics() {
         if (!currentPromoter || !title.trim() || !description.trim()) return;
 
         if (!editingTopicId) {
-            const currentLimit = degreeType === "inż" ? inzLimit : mgrLimit;
-            const currentUsed = degreeType === "inż" ? inzCount : mgrCount;
+            const isFirstCycle = degreeType === "inż" || degreeType === "lic";
+            const currentLimit = isFirstCycle ? inzLimit : mgrLimit;
+            const currentUsed = isFirstCycle ? firstCycleCount : mgrCount;
             if (currentUsed >= currentLimit) {
                 alert(
                     `Osiągnięto limit tematów dla studiów ${
-                        degreeType === "inż" ? "inżynierskich" : "magisterskich"
+                        isFirstCycle ? "I stopnia (inż./lic.)" : "magisterskich (II st.)"
                     } (${currentLimit}).`
                 );
                 return;
@@ -128,6 +173,7 @@ export default function PromotorTopics() {
         const payload = {
             tytul: title.trim(),
             opis: description.trim(),
+            kierunek,
             stopien: degreeType,
             grupowy: isGroup,
             minOsob: isGroup ? minMembers : 1,
@@ -209,7 +255,7 @@ export default function PromotorTopics() {
                     <h1 className="text-2xl font-bold text-slate-900">Moje Tematy i Limity</h1>
                     <p className="text-sm text-slate-500 mt-1">
                         {currentPromoter
-                            ? `Zalogowany jako: ${currentPromoter.tytul} ${currentPromoter.imie} ${currentPromoter.nazwisko}`
+                            ? `Zalogowany jako: ${formatPromoterName(currentPromoter)}`
                             : "Dodawaj tematy prac dyplomowych, zarządzaj rezerwacjami oraz kontroluj przydzielone limity."}
                     </p>
                 </div>
@@ -222,23 +268,31 @@ export default function PromotorTopics() {
                         {isEditingLimits ? "Anuluj limity" : "⚙️ Edytuj limity"}
                     </button>
                     <button
+                        disabled={!canModifyTopics}
                         onClick={() => {
                             if (isFormOpen) resetForm();
                             else setIsFormOpen(true);
                         }}
-                        className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer shadow-xs"
+                        className="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer shadow-xs"
                     >
                         {isFormOpen ? "✕ Zamknij formularz" : "+ Dodaj nowy temat"}
                     </button>
                 </div>
             </div>
 
+            {!canModifyTopics && harmonogram && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+                    Dodawanie, edycja i usuwanie tematów są zablokowane w obecnym etapie (
+                    <strong>{harmonogram.nazwaEtapu}</strong>).
+                </div>
+            )}
+
             {/* Karty limitów */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
                     <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-slate-600">
-                            Prace Inżynierskie (I stopień)
+                            Prace I stopnia (inż. / lic.)
                         </span>
                         {isEditingLimits ? (
                             <input
@@ -251,11 +305,11 @@ export default function PromotorTopics() {
                             />
                         ) : (
                             <span className="text-sm font-bold text-slate-900">
-                                {inzCount} / {inzLimit}
+                                {firstCycleCount} / {inzLimit}
                             </span>
                         )}
                     </div>
-                    {renderProgress(inzCount, isEditingLimits ? editInzLimit : inzLimit)}
+                    {renderProgress(firstCycleCount, isEditingLimits ? editInzLimit : inzLimit)}
                 </div>
 
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
@@ -294,7 +348,7 @@ export default function PromotorTopics() {
             )}
 
             {/* Formularz dodawania / edycji tematu */}
-            {isFormOpen && (
+            {isFormOpen && canModifyTopics && (
                 <form
                     onSubmit={handleSubmitTopic}
                     className="bg-white rounded-xl border-2 border-emerald-200 p-6 shadow-xs space-y-4"
@@ -331,17 +385,35 @@ export default function PromotorTopics() {
                         />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Kierunek
+                            </label>
+                            <select
+                                value={kierunek}
+                                onChange={(e) => setKierunek(e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                            >
+                                {MAJORS.map((m) => (
+                                    <option key={m} value={m}>
+                                        {m}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
                         <div>
                             <label className="block text-xs font-semibold text-slate-700 mb-1">
                                 Stopień studiów
                             </label>
                             <select
                                 value={degreeType}
-                                onChange={(e) => setDegreeType(e.target.value as "inż" | "mgr")}
+                                onChange={(e) => setDegreeType(e.target.value as StopienTematu)}
                                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                             >
                                 <option value="inż">Inżynierskie (I st.)</option>
+                                <option value="lic">Licencjackie (I st.)</option>
                                 <option value="mgr">Magisterskie (II st.)</option>
                             </select>
                         </div>
@@ -408,7 +480,7 @@ export default function PromotorTopics() {
                                 type="email"
                                 value={reservedForEmail}
                                 onChange={(e) => setReservedForEmail(e.target.value)}
-                                placeholder="Adres e-mail studenta (np. jan.nowak@polsl.pl)"
+                                placeholder="Adres e-mail studenta (np. jan.nowak@student.polsl.pl)"
                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                 required
                             />
@@ -440,7 +512,7 @@ export default function PromotorTopics() {
                 </h2>
 
                 <div className="inline-flex bg-slate-200/70 p-1 rounded-lg text-xs font-medium">
-                    {(["all", "inż", "mgr"] as const).map((filter) => (
+                    {(["all", "inż", "lic", "mgr"] as const).map((filter) => (
                         <button
                             key={filter}
                             type="button"
@@ -451,7 +523,13 @@ export default function PromotorTopics() {
                                     : "text-slate-600 hover:text-slate-900"
                             }`}
                         >
-                            {filter === "all" ? "Wszystkie" : filter === "inż" ? "Inżynierskie" : "Magisterskie"}
+                            {filter === "all"
+                                ? "Wszystkie"
+                                : filter === "inż"
+                                    ? "Inżynierskie"
+                                    : filter === "lic"
+                                        ? "Licencjackie"
+                                        : "Magisterskie"}
                         </button>
                     ))}
                 </div>
@@ -459,74 +537,103 @@ export default function PromotorTopics() {
 
             {/* Lista tematów */}
             <div className="space-y-4">
-                {filteredTopics.map((topic) => (
-                    <div
-                        key={topic.id}
-                        className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3"
-                    >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <h3 className="text-base font-bold text-slate-900">{topic.tytul}</h3>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                        topic.stopien === "inż"
-                                            ? "bg-blue-50 text-blue-700"
-                                            : "bg-purple-50 text-purple-700"
-                                    }`}
-                                >
-                                    {topic.stopien === "inż" ? "Inżynierska" : "Magisterska"}
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                                    {topic.grupowy
-                                        ? `👥 ${topic.minOsob}–${topic.maxOsob} osoby`
-                                        : "👤 Indywidualna"}
-                                </span>
-                            </div>
-                        </div>
+                {filteredTopics.map((topic) => {
+                    const verification = topic.statusWeryfikacji
+                        ? VERIFICATION_BADGE[topic.statusWeryfikacji]
+                        : null;
 
-                        <p className="text-sm text-slate-600 leading-relaxed">{topic.opis}</p>
-
-                        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-                            <div className="flex flex-wrap items-center gap-4">
-                                <span className="text-slate-500">
-                                    📊 Chętnych: <strong className="text-slate-800">{topic.liczbaChetnych}</strong>
-                                </span>
-                                {topic.zarezerwowany ? (
-                                    <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">
-                                        🔒 Zarezerwowany dla: {topic.zarezerwowanyDlaEmail}
-                                    </span>
-                                ) : (
-                                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                                        🔓 Otwarty dla studentów
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={() => startEditTopic(topic)}
-                                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
-                                >
-                                    Edytuj
-                                </button>
-                                {topic.zarezerwowany && (
-                                    <button
-                                        onClick={() => handleReleaseReservation(topic.id)}
-                                        className="px-3 py-1.5 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-50 font-medium cursor-pointer"
+                    return (
+                        <div
+                            key={topic.id}
+                            className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3"
+                        >
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900">{topic.tytul}</h3>
+                                    {topic.kierunek && (
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                            Kierunek: <strong>{topic.kierunek}</strong>
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {verification && (
+                                        <span
+                                            className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${verification.className}`}
+                                        >
+                                            {verification.label}
+                                        </span>
+                                    )}
+                                    <span
+                                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                            topic.stopien === "mgr"
+                                                ? "bg-purple-50 text-purple-700"
+                                                : "bg-blue-50 text-blue-700"
+                                        }`}
                                     >
-                                        Zwolnij rezerwację
+                                        {DEGREE_LABEL[topic.stopien] ?? topic.stopien}
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
+                                        {topic.grupowy
+                                            ? `👥 ${topic.minOsob}–${topic.maxOsob} osoby`
+                                            : "👤 Indywidualna"}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <p className="text-sm text-slate-600 leading-relaxed">{topic.opis}</p>
+
+                            {topic.komentarzKierownika && (
+                                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                                    <strong>Uwagi Kierownika Katedry:</strong> {topic.komentarzKierownika}
+                                </div>
+                            )}
+
+                            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                <div className="flex flex-wrap items-center gap-4">
+                                    <span className="text-slate-500">
+                                        📊 Chętnych:{" "}
+                                        <strong className="text-slate-800">{topic.liczbaChetnych}</strong>
+                                    </span>
+                                    {topic.zarezerwowany ? (
+                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">
+                                            🔒 Zarezerwowany dla: {topic.zarezerwowanyDlaEmail}
+                                        </span>
+                                    ) : (
+                                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                                            🔓 Otwarty dla studentów
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        disabled={!canModifyTopics}
+                                        onClick={() => startEditTopic(topic)}
+                                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer"
+                                    >
+                                        Edytuj
                                     </button>
-                                )}
-                                <button
-                                    onClick={() => handleDeleteTopic(topic.id)}
-                                    className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium cursor-pointer"
-                                >
-                                    Usuń
-                                </button>
+                                    {topic.zarezerwowany && (
+                                        <button
+                                            onClick={() => handleReleaseReservation(topic.id)}
+                                            className="px-3 py-1.5 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-50 font-medium cursor-pointer"
+                                        >
+                                            Zwolnij rezerwację
+                                        </button>
+                                    )}
+                                    <button
+                                        disabled={!canModifyTopics}
+                                        onClick={() => handleDeleteTopic(topic.id)}
+                                        className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer"
+                                    >
+                                        Usuń
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
 
                 {filteredTopics.length === 0 && (
                     <div className="bg-white rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
