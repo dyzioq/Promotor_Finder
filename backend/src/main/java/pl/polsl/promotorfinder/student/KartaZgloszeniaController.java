@@ -4,13 +4,21 @@ import com.lowagie.text.*;
 import com.lowagie.text.pdf.BaseFont;
 import com.lowagie.text.pdf.PdfWriter;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import pl.polsl.promotorfinder.auth.Uzytkownik;
+import pl.polsl.promotorfinder.promotor.Promotor;
+import pl.polsl.promotorfinder.promotor.RecenzentService;
+import pl.polsl.promotorfinder.promotor.Temat;
+import pl.polsl.promotorfinder.promotor.TematRepository;
 
 import java.io.ByteArrayOutputStream;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/karty")
@@ -18,10 +26,23 @@ import java.util.List;
 public class KartaZgloszeniaController {
 
     private final KartaZgloszeniaRepository kartaRepository;
+    private final ZgloszenieRepository zgloszenieRepository;
+    private final TematRepository tematRepository;
+    private final RecenzentService recenzentService;
 
-    public KartaZgloszeniaController(KartaZgloszeniaRepository kartaRepository) {
+    public KartaZgloszeniaController(
+            KartaZgloszeniaRepository kartaRepository,
+            ZgloszenieRepository zgloszenieRepository,
+            TematRepository tematRepository,
+            RecenzentService recenzentService
+    ) {
         this.kartaRepository = kartaRepository;
+        this.zgloszenieRepository = zgloszenieRepository;
+        this.tematRepository = tematRepository;
+        this.recenzentService = recenzentService;
     }
+
+    public record RecenzentKartyRequest(Long recenzentId) {}
 
     @GetMapping("/student/{studentId}")
     public List<KartaZgloszenia> getKartyStudenta(@PathVariable Long studentId) {
@@ -41,14 +62,63 @@ public class KartaZgloszeniaController {
         if (body.containsKey("status")) {
             karta.setStatus(body.get("status"));
      }
-     if (body.containsKey("recenzent")) {
-        karta.setRecenzent(body.get("recenzent"));
-        }
      if (body.containsKey("uwagiPromotora")) {
             karta.setUwagiPromotora(body.get("uwagiPromotora"));
         }
      return kartaRepository.save(karta);
 }
+
+    /** Zapisuje propozycję recenzenta na karcie; recenzentId = null usuwa propozycję. */
+    @PatchMapping("/{id}/recenzent")
+    public ResponseEntity<?> zapiszRecenzenta(
+            @PathVariable Long id,
+            @RequestBody RecenzentKartyRequest req,
+            @AuthenticationPrincipal Uzytkownik user
+    ) {
+        KartaZgloszenia karta = kartaRepository.findById(id).orElse(null);
+        if (karta == null) {
+            return blad(HttpStatus.NOT_FOUND, "Nie znaleziono karty.");
+        }
+        if (!recenzentService.czyMozeZarzadzac(user, karta.getPromotorId())) {
+            return blad(HttpStatus.FORBIDDEN, "Brak uprawnień do tej karty zgłoszenia.");
+        }
+        if ("ZATWIERDZONA".equals(karta.getStatus())) {
+            return blad(HttpStatus.CONFLICT, "Aby zmienić recenzenta, najpierw cofnij zatwierdzenie karty.");
+        }
+
+        if (req.recenzentId() == null) {
+            karta.setRecenzentId(null);
+            karta.setRecenzent(null);
+        } else {
+            try {
+                ustawRecenzenta(karta, req.recenzentId());
+            } catch (IllegalArgumentException e) {
+                return blad(HttpStatus.BAD_REQUEST, e.getMessage());
+            }
+        }
+        return ResponseEntity.ok(kartaRepository.save(karta));
+    }
+
+    private void ustawRecenzenta(KartaZgloszenia karta, Long recenzentId) {
+        // Stopień bierzemy z tematu, bo typPracy na karcie przysyła student
+        Temat temat = tematKarty(karta);
+        String stopien = temat != null && temat.getStopien() != null ? temat.getStopien() : karta.getTypPracy();
+        Promotor recenzent = recenzentService.zweryfikuj(recenzentId, karta.getPromotorId(), stopien);
+        karta.setRecenzentId(recenzent.getId());
+        karta.setRecenzent(recenzent.getPelnaNazwa());
+    }
+
+    private Temat tematKarty(KartaZgloszenia karta) {
+        if (karta.getZgloszenieId() == null) return null;
+        return zgloszenieRepository.findById(karta.getZgloszenieId())
+                .map(Zgloszenie::getTematId)
+                .flatMap(tematRepository::findById)
+                .orElse(null);
+    }
+
+    private ResponseEntity<?> blad(HttpStatus status, String komunikat) {
+        return ResponseEntity.status(status).body(Map.of("message", komunikat));
+    }
 
     @GetMapping("/{id}")
     public ResponseEntity<KartaZgloszenia> getKarta(@PathVariable Long id) {

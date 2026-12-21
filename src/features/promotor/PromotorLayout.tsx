@@ -37,9 +37,14 @@ export default function PromotorLayout() {
                             📄 Karty Zgłoszeń
                         </NavLink>
                         {user?.kierownikKatedry && (
-                            <NavLink to="/promotor/verification" className={linkClass}>
-                                Weryfikacja tematów ({user.katedra})
-                            </NavLink>
+                            <>
+                                <NavLink to="/promotor/verification" className={linkClass}>
+                                    Weryfikacja tematów ({user.katedra})
+                                </NavLink>
+                                <NavLink to="/promotor/exports" className={linkClass}>
+                                    📥 Eksporty
+                                </NavLink>
+                            </>
                         )}
                     </nav>
 

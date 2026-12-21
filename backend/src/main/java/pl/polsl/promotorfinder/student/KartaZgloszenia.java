@@ -1,5 +1,6 @@
 package pl.polsl.promotorfinder.student;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -66,9 +67,15 @@ public class KartaZgloszenia {
     public LocalDateTime getDataUtworzenia() { return dataUtworzenia; }
     public void setDataUtworzenia(LocalDateTime dataUtworzenia) { this.dataUtworzenia = dataUtworzenia; }
 
-    private String recenzent;
+    // Recenzent jest tylko do odczytu w JSON – zapis wyłącznie przez endpointy z walidacją reguł.
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Long recenzentId;
 
-    @Column(length = 1000)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String recenzent; // pełna nazwa z chwili wyboru
+
+    public Long getRecenzentId() { return recenzentId; }
+    public void setRecenzentId(Long recenzentId) { this.recenzentId = recenzentId; }
 
     public String getRecenzent() { return recenzent; }
     public void setRecenzent(String recenzent) { this.recenzent = recenzent; }

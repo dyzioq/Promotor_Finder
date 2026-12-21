@@ -25,6 +25,9 @@ export default function AdminLayout() {
                         <NavLink to="/admin/verification" className={linkClass}>
                             Weryfikacja tematów (RMS1)
                         </NavLink>
+                        <NavLink to="/admin/exports" className={linkClass}>
+                            📥 Eksporty
+                        </NavLink>
                     </nav>
 
                     <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">

@@ -21,6 +21,8 @@ import AdminHarmonogram from "./features/admin/AdminHarmonogram";
 import AdminAllocation from "./features/admin/AdminAllocation";
 import AdminUsers from "./features/admin/AdminUsers";
 
+import Eksporty from "./features/eksport/Eksporty";
+
 function RoleHomeRedirect() {
     const { user } = useAuth();
     if (!user) return <Navigate to="/login" replace />;
@@ -56,6 +58,7 @@ export default function App() {
                                     <Route path="requests" element={<PromotorRequests />} />
                                     <Route path="cards" element={<PromotorCards />} />
                                     <Route path="verification" element={<KierownikTematy />} />
+                                    <Route path="exports" element={<Eksporty />} />
                                 </Route>
                             </Route>
 
@@ -66,6 +69,7 @@ export default function App() {
                                     <Route path="users" element={<AdminUsers />} />
                                     <Route path="allocation" element={<AdminAllocation />} />
                                     <Route path="verification" element={<KierownikTematy />} />
+                                    <Route path="exports" element={<Eksporty />} />
                                 </Route>
                             </Route>
                         </Route>

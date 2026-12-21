@@ -33,9 +33,10 @@ export interface TematDto {
     kierunek?: string;
     statusWeryfikacji?: StatusTematu;
     komentarzKierownika?: string | null;
+    recenzent?: { id: number; pelnaNazwa?: string } | null;
 }
 
-export type TematPayload = Omit<TematDto, "id" | "liczbaChetnych"> & {
+export type TematPayload = Omit<TematDto, "id" | "liczbaChetnych" | "recenzent"> & {
     liczbaChetnych?: number;
 };
 export interface ProsbaDto {
@@ -62,6 +63,7 @@ export interface KartaZgloszeniaDto {
     autorzy: string;
     zakresPracy: string;
     status: string; // ROBOCZA, ZLOZONA, DO_POPRAWY, ZATWIERDZONA
+    recenzentId?: number | null;
     recenzent?: string | null;
     uwagiPromotora?: string | null;
     dataUtworzenia: string;
@@ -113,7 +115,7 @@ export const promotorApi = {
 
     updateCardDecision: (
         cardId: number,
-        payload: { status: string; recenzent?: string | null; uwagiPromotora?: string | null }
+        payload: { status: string; uwagiPromotora?: string | null }
     ) => apiClient.patch<KartaZgloszeniaDto>(`/karty/${cardId}/decyzja`, payload),
 
     getCardPdfBlob: (cardId: number) =>

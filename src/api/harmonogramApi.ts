@@ -44,6 +44,7 @@ export interface TematWeryfikacja {
     maxOsob: number;
     statusWeryfikacji: StatusTematu;
     komentarzKierownika: string | null;
+    recenzent?: { id: number; pelnaNazwa?: string } | null;
     promotor: {
         id: number;
         tytul: string;
