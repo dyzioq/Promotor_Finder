@@ -1,5 +1,6 @@
 package pl.polsl.promotorfinder.promotor;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 @Entity
@@ -34,6 +35,12 @@ public class Temat {
     @ManyToOne
     @JoinColumn(name = "promotor_id", nullable = false)
     private Promotor promotor;
+
+    /** Proponowany recenzent. Tylko do odczytu w JSON – zapis wyłącznie przez endpoint z walidacją reguł. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @ManyToOne
+    @JoinColumn(name = "recenzent_id")
+    private Promotor recenzent;
 
     public Temat() {}
 
@@ -72,6 +79,9 @@ public class Temat {
 
     public Promotor getPromotor() { return promotor; }
     public void setPromotor(Promotor promotor) { this.promotor = promotor; }
+
+    public Promotor getRecenzent() { return recenzent; }
+    public void setRecenzent(Promotor recenzent) { this.recenzent = recenzent; }
 
     public StatusTematu getStatusWeryfikacji() { return statusWeryfikacji; }
     public void setStatusWeryfikacji(StatusTematu statusWeryfikacji) { this.statusWeryfikacji = statusWeryfikacji; }

@@ -1,21 +1,17 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
-import {
-    promotorApi,
-    type KartaZgloszeniaDto,
-    type PromotorDto,
-} from "../../api/promotorApi";
+import { promotorApi, type KartaZgloszeniaDto } from "../../api/promotorApi";
+import { recenzentApi } from "../../api/recenzentApi";
+import RecenzentSelect from "../recenzent/RecenzentSelect";
 
 export default function PromotorCards() {
     const { user } = useAuth();
     const [cards, setCards] = useState<KartaZgloszeniaDto[]>([]);
-    const [reviewers, setReviewers] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "DO_POPRAWY" | "ZATWIERDZONA">("ALL");
     const [expandedCardId, setExpandedCardId] = useState<number | null>(null);
 
-    const [reviewerDrafts, setReviewerDrafts] = useState<Record<number, string>>({});
     const [commentDrafts, setCommentDrafts] = useState<Record<number, string>>({});
 
     useEffect(() => {
@@ -25,20 +21,13 @@ export default function PromotorCards() {
             return;
         }
 
-        const promotorId = user.promotorId;
-        Promise.all([
-            promotorApi.getCards(promotorId),
-            promotorApi.getAllPromotors(),
-        ])
-            .then(([cardsData, promotorsData]) => {
+        promotorApi
+            .getCards(user.promotorId)
+            .then((cardsData) => {
                 setCards(cardsData);
                 if (cardsData.length > 0) {
                     setExpandedCardId(cardsData[0].id);
                 }
-                const reviewerList = promotorsData
-                    .filter((p: PromotorDto) => p.id !== promotorId)
-                    .map((p: PromotorDto) => `${p.tytul} ${p.imie} ${p.nazwisko}`.trim());
-                setReviewers(reviewerList.length > 0 ? reviewerList : ["Do wyznaczenia przez Dziekanat"]);
             })
             .catch((err) => setError(err instanceof Error ? err.message : "Błąd pobierania kart."))
             .finally(() => setLoading(false));
@@ -56,12 +45,15 @@ export default function PromotorCards() {
         return card.status === statusFilter;
     });
 
+    const handleReviewer = async (cardId: number, recenzentId: number | null) => {
+        const updated = await recenzentApi.ustawDlaKarty(cardId, recenzentId);
+        setCards((prev) => prev.map((c) => (c.id === cardId ? updated : c)));
+    };
+
     const handleApprove = async (cardId: number) => {
-        const selectedReviewer = reviewerDrafts[cardId] || reviewers[0] || "";
         try {
             const updated = await promotorApi.updateCardDecision(cardId, {
                 status: "ZATWIERDZONA",
-                recenzent: selectedReviewer,
                 uwagiPromotora: null,
             });
             setCards((prev) => prev.map((c) => (c.id === cardId ? updated : c)));
@@ -250,25 +242,17 @@ export default function PromotorCards() {
                                     {isPending && (
                                         <div className="bg-white p-5 rounded-lg border border-slate-200 space-y-4">
                                             <div>
-                                                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                                    Proponowany recenzent (wymagany przy zatwierdzeniu)
-                                                </label>
-                                                <select
-                                                    value={reviewerDrafts[card.id] ?? reviewers[0] ?? ""}
-                                                    onChange={(e) =>
-                                                        setReviewerDrafts((prev) => ({
-                                                            ...prev,
-                                                            [card.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                                                >
-                                                    {reviewers.map((rev) => (
-                                                        <option key={rev} value={rev}>
-                                                            {rev}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                <RecenzentSelect
+                                                    promotorId={card.promotorId}
+                                                    stopien={card.typPracy}
+                                                    recenzentId={card.recenzentId ?? null}
+                                                    onSave={(id) => handleReviewer(card.id, id)}
+                                                />
+                                                {!card.recenzentId && (
+                                                    <p className="text-xs text-slate-500 mt-1.5">
+                                                        Wskaż recenzenta, aby zatwierdzić kartę.
+                                                    </p>
+                                                )}
                                             </div>
 
                                             <div>
@@ -292,8 +276,9 @@ export default function PromotorCards() {
                                             <div className="flex flex-wrap gap-2.5 pt-1">
                                                 <button
                                                     type="button"
+                                                    disabled={!card.recenzentId}
                                                     onClick={() => handleApprove(card.id)}
-                                                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+                                                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer"
                                                 >
                                                     ✅ Zatwierdź kartę i przypisz recenzenta
                                                 </button>

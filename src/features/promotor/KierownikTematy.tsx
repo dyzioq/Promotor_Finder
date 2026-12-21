@@ -3,7 +3,9 @@ import { formatPromoterName } from "../../api/adminApi";
 import { ApiError } from "../../api/client";
 import { harmonogramApi } from "../../api/harmonogramApi";
 import type { StatusTematu, TematWeryfikacja } from "../../api/harmonogramApi";
+import { recenzentApi } from "../../api/recenzentApi";
 import { useAuth } from "../auth/AuthContext";
+import RecenzentSelect from "../recenzent/RecenzentSelect";
 
 const STATUS_BADGE: Record<StatusTematu, string> = {
     OCZEKUJE: "bg-amber-100 text-amber-800 border-amber-200",
@@ -82,6 +84,13 @@ export default function KierownikTematy() {
         } finally {
             setBusyId(null);
         }
+    };
+
+    const handleRecenzent = async (tematId: number, recenzentId: number | null) => {
+        const updated = await recenzentApi.ustawDlaTematu(tematId, recenzentId);
+        setTematy((prev) =>
+            prev.map((t) => (t.id === tematId ? { ...t, recenzent: updated.recenzent } : t))
+        );
     };
 
     const filtered = tematy.filter(
@@ -178,6 +187,17 @@ export default function KierownikTematy() {
                             </div>
 
                             {t.opis && <p className="text-sm text-slate-700 leading-relaxed">{t.opis}</p>}
+
+                            {t.statusWeryfikacji === "ZATWIERDZONY" && (
+                                <div className="max-w-xl">
+                                    <RecenzentSelect
+                                        promotorId={t.promotor.id}
+                                        stopien={t.stopien}
+                                        recenzentId={t.recenzent?.id ?? null}
+                                        onSave={(id) => handleRecenzent(t.id, id)}
+                                    />
+                                </div>
+                            )}
 
                             <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
                                 <input

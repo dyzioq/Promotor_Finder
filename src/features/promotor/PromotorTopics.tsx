@@ -8,6 +8,8 @@ import {
     type StopienTematu,
     type TematDto,
 } from "../../api/promotorApi";
+import { recenzentApi } from "../../api/recenzentApi";
+import RecenzentSelect from "../recenzent/RecenzentSelect";
 
 const MAJORS = ["Informatyka", "IDiSI", "Matematyka"];
 
@@ -214,6 +216,11 @@ export default function PromotorTopics() {
         } catch (err) {
             alert(err instanceof Error ? err.message : "Nie udało się zwolnić rezerwacji.");
         }
+    };
+
+    const handleRecenzent = async (topicId: number, recenzentId: number | null) => {
+        const updated = await recenzentApi.ustawDlaTematu(topicId, recenzentId);
+        setTopics((prev) => prev.map((t) => (t.id === topicId ? updated : t)));
     };
 
     const renderProgress = (used: number, limit: number) => {
@@ -586,6 +593,17 @@ export default function PromotorTopics() {
                             {topic.komentarzKierownika && (
                                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900">
                                     <strong>Uwagi Kierownika Katedry:</strong> {topic.komentarzKierownika}
+                                </div>
+                            )}
+
+                            {topic.statusWeryfikacji === "ZATWIERDZONY" && currentPromoter && (
+                                <div className="max-w-xl">
+                                    <RecenzentSelect
+                                        promotorId={currentPromoter.id}
+                                        stopien={topic.stopien}
+                                        recenzentId={topic.recenzent?.id ?? null}
+                                        onSave={(id) => handleRecenzent(topic.id, id)}
+                                    />
                                 </div>
                             )}
 

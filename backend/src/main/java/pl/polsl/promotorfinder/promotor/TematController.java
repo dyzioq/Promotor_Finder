@@ -19,15 +19,18 @@ public class TematController {
     private final TematRepository tematRepository;
     private final PromotorRepository promotorRepository;
     private final HarmonogramService harmonogramService;
+    private final RecenzentService recenzentService;
 
     public TematController(
             TematRepository tematRepository,
             PromotorRepository promotorRepository,
-            HarmonogramService harmonogramService
+            HarmonogramService harmonogramService,
+            RecenzentService recenzentService
     ) {
         this.tematRepository = tematRepository;
         this.promotorRepository = promotorRepository;
         this.harmonogramService = harmonogramService;
+        this.recenzentService = recenzentService;
     }
 
     @GetMapping
@@ -143,6 +146,12 @@ public class TematController {
         temat.setMaxOsob(dane.getMaxOsob());
         temat.setZarezerwowany(dane.isZarezerwowany());
         temat.setZarezerwowanyDlaEmail(dane.isZarezerwowany() ? dane.getZarezerwowanyDlaEmail() : null);
+
+        // Zmiana stopnia (np. inż -> mgr) może unieważnić wcześniejszą propozycję recenzenta
+        if (temat.getRecenzent() != null && !recenzentService.spelniaReguly(
+                temat.getRecenzent(), temat.getPromotor().getId(), temat.getStopien())) {
+            temat.setRecenzent(null);
+        }
 
         if (temat.getStatusWeryfikacji() == StatusTematu.DO_POPRAWY) {
             temat.setStatusWeryfikacji(StatusTematu.OCZEKUJE);
