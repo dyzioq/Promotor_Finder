@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useStudent } from "./StudentContext";
 import { studentApi } from "../../api/studentApi";
 import type { Promotor, Temat } from "../../api/studentApi";
+import { formatPromoterName } from "../../api/adminApi";
+import { STOPIEN_INFO } from "./stopnie";
 
 type CardStatus = "draft" | "pending_approval" | "approved";
 
@@ -92,7 +94,7 @@ export default function StudentApplicationCard() {
     }
 
     const isEditable = status === "draft";
-    const promoterFullName = `${promoter.tytul} ${promoter.imie} ${promoter.nazwisko}`;
+    const promoterFullName = formatPromoterName(promoter);
     const authors =
         selectedTopic.grupowy && group
             ? group.members
@@ -119,7 +121,7 @@ export default function StudentApplicationCard() {
             await generateApplicationCardPdf({
                 promotorId: promoter.id,
                 tytulPracy: `${titlePl}${titleEn ? ` (${titleEn})` : ""}`,
-                typPracy: selectedTopic.stopien === "inż" ? "INZYNIERSKA" : "MAGISTERSKA",
+                typPracy: STOPIEN_INFO[selectedTopic.stopien].typPracy,
                 kierunek: `${studyField} (${studyMode})`,
                 promotorNazwa: promoterFullName,
                 autorzy: authors.map((a) => `${a.name} (${a.email})`).join(", "),
@@ -202,7 +204,7 @@ export default function StudentApplicationCard() {
                     <p className="text-sm text-slate-600 mt-1">
                         Politechnika Śląska – Stopień:{" "}
                         <strong className="text-slate-900">
-                            {selectedTopic.stopien === "inż" ? "I (Inżynierska)" : "II (Magisterska)"}
+                            {STOPIEN_INFO[selectedTopic.stopien].karta}
                         </strong>
                     </p>
                 </div>
@@ -356,4 +358,4 @@ export default function StudentApplicationCard() {
             </form>
         </div>
     );
-}
+}

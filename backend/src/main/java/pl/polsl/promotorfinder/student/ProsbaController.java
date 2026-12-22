@@ -1,6 +1,9 @@
 package pl.polsl.promotorfinder.student;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import pl.polsl.promotorfinder.auth.Uzytkownik;
+import pl.polsl.promotorfinder.harmonogram.HarmonogramService;
 import java.util.List;
 
 @RestController
@@ -10,12 +13,16 @@ public class ProsbaController {
 
     private final ProsbaRepository prosbaRepository;
 
-    public ProsbaController(ProsbaRepository prosbaRepository) {
+    private final HarmonogramService harmonogramService;
+
+    public ProsbaController(ProsbaRepository prosbaRepository, HarmonogramService harmonogramService) {
         this.prosbaRepository = prosbaRepository;
+        this.harmonogramService = harmonogramService;
     }
 
     @PostMapping
-    public Prosba wyslijProsbe(@RequestBody Prosba prosba) {
+    public Prosba wyslijProsbe(@RequestBody Prosba prosba, @AuthenticationPrincipal Uzytkownik user) {
+        harmonogramService.wymagajZapisow(user);
         return prosbaRepository.save(prosba);
     }
 
@@ -30,7 +37,12 @@ public class ProsbaController {
     }
 
     @PatchMapping("/{id}/status")
-public Prosba zmienStatus(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+public Prosba zmienStatus(
+        @PathVariable Long id,
+        @RequestBody java.util.Map<String, String> body,
+        @AuthenticationPrincipal Uzytkownik user
+) {
+    harmonogramService.wymagajAkceptacji(user);
     Prosba prosba = prosbaRepository.findById(id)
             .orElseThrow(() -> new RuntimeException("Nie znaleziono prośby o ID: " + id));
 
@@ -42,4 +54,4 @@ public Prosba zmienStatus(@PathVariable Long id, @RequestBody java.util.Map<Stri
     }
     return prosbaRepository.save(prosba);
 }
-}
+}

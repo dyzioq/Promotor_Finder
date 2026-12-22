@@ -6,7 +6,8 @@ import { ApiError } from "../../api/client";
 
 export default function StudentGroup() {
     const navigate = useNavigate();
-    const { currentStudent, availableStudents, group, setGroup, loadingGroup } = useStudent();
+    const { currentStudent, availableStudents, group, setGroup, loadingGroup, enrollmentOpen } =
+        useStudent();
 
     const [newGroupName, setNewGroupName] = useState("");
     const [joinCode, setJoinCode] = useState("");
@@ -93,7 +94,7 @@ export default function StudentGroup() {
                 members: group.members.filter((m) => m.membershipId !== membershipId),
             });
         } catch (err) {
-            console.error("Błąd usuwania członka:", err);
+            alert(err instanceof ApiError ? err.message : "Nie udało się usunąć członka grupy.");
         }
     };
 
@@ -103,7 +104,7 @@ export default function StudentGroup() {
             const updated = await studentApi.toggleGroupMemberStatus(membershipId);
             setGroup(updated);
         } catch (err) {
-            console.error("Błąd zmiany statusu członka:", err);
+            alert(err instanceof ApiError ? err.message : "Nie udało się zmienić statusu członka.");
         }
     };
 
@@ -119,7 +120,7 @@ export default function StudentGroup() {
             const updated = await studentApi.toggleGroupLock(group.id);
             setGroup(updated);
         } catch (err) {
-            console.error("Błąd zmiany blokady grupy:", err);
+            alert(err instanceof ApiError ? err.message : "Nie udało się zmienić blokady grupy.");
         }
     };
 
@@ -130,7 +131,7 @@ export default function StudentGroup() {
             await studentApi.deleteGroup(group.id);
             setGroup(null);
         } catch (err) {
-            console.error("Błąd usuwania grupy:", err);
+            alert(err instanceof ApiError ? err.message : "Nie udało się rozwiązać grupy.");
         }
     };
 
@@ -168,6 +169,12 @@ export default function StudentGroup() {
                     ← Powrót do wyboru promotora
                 </button>
             </div>
+
+            {!enrollmentOpen && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+                    Tworzenie i zmiana składu grup są możliwe wyłącznie w Etapie 2.
+                </div>
+            )}
 
             {!group ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -375,4 +382,4 @@ export default function StudentGroup() {
             )}
         </div>
     );
-}
+}

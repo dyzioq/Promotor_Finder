@@ -1,4 +1,5 @@
 import { apiClient, ApiError } from "./client";
+import type { StopienTematu } from "./promotorApi";
 
 export interface StudentApi {
     id: number;
@@ -7,7 +8,7 @@ export interface StudentApi {
     email: string;
     srednia: number;
     kierunek: string;
-    stopien: "inż" | "mgr";
+    stopien: StopienTematu;
     forma: string;
 }
 
@@ -94,6 +95,7 @@ export interface Promotor {
     nazwisko: string;
     katedra: string;
     domyslnyKierunek?: string;
+    pps?: boolean;
     email: string;
     inzWolne: number;
     inzWszystkie: number;
@@ -106,7 +108,7 @@ export interface Temat {
     tytul: string;
     opis: string;
     kierunek?: string;
-    stopien: "inż" | "mgr";
+    stopien: StopienTematu;
     grupowy: boolean;
     minOsob: number;
     maxOsob: number;
@@ -176,10 +178,7 @@ export const studentApi = {
 
     createZgloszenie: (payload: {
         tematId: number;
-        promotorId: number;
         studentId: number;
-        grupaId: number | null;
-        srednia: number;
     }) => apiClient.post<BackendZgloszenie>("/zgloszenia", payload),
 
     deleteZgloszenie: (zgloszenieId: number) =>
@@ -214,10 +213,13 @@ export const studentApi = {
 
     getTopicsByPromoter: (
         promoterId: number,
-        degree: "inż" | "mgr",
+        degree?: StopienTematu,
         kierunek?: string
     ) => {
-        const params = new URLSearchParams({ stopien: degree });
+        const params = new URLSearchParams();
+        if (degree) {
+            params.set("stopien", degree);
+        }
         if (kierunek) {
             params.set("kierunek", kierunek);
         }
@@ -318,14 +320,12 @@ export const studentApi = {
 
         const promotorId = matching?.promotorId ?? 1;
 
-        const [promoter, inzTopics, mgrTopics] = await Promise.all([
+        const [promoter, topics] = await Promise.all([
             studentApi.getPromoterById(promotorId),
-            studentApi.getTopicsByPromoter(promotorId, "inż").catch(() => [] as Temat[]),
-            studentApi.getTopicsByPromoter(promotorId, "mgr").catch(() => [] as Temat[]),
+            studentApi.getTopicsByPromoter(promotorId).catch(() => [] as Temat[]),
         ]);
 
-        const topic =
-            [...inzTopics, ...mgrTopics].find((t) => t.id === selectedTopicId) ?? null;
+        const topic = topics.find((t) => t.id === selectedTopicId) ?? null;
 
         return { promoter, topic };
     },
@@ -341,12 +341,11 @@ export const studentApi = {
 
         const promotorId = matching?.promotorId ?? 1;
 
-        const [inzTopics, mgrTopics] = await Promise.all([
-            studentApi.getTopicsByPromoter(promotorId, "inż").catch(() => [] as Temat[]),
-            studentApi.getTopicsByPromoter(promotorId, "mgr").catch(() => [] as Temat[]),
-        ]);
+        const topics = await studentApi
+            .getTopicsByPromoter(promotorId)
+            .catch(() => [] as Temat[]);
 
-        const found = [...inzTopics, ...mgrTopics].find((t) => t.id === selectedTopicId);
+        const found = topics.find((t) => t.id === selectedTopicId);
         return found ? found.tytul : `Temat #${selectedTopicId}`;
     },
-};
+};

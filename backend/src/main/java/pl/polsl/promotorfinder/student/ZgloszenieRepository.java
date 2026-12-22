@@ -5,6 +5,7 @@ import java.util.List;
 
 public interface ZgloszenieRepository extends JpaRepository<Zgloszenie, Long> {
     List<Zgloszenie> findByTematIdOrderBySredniaDesc(Long tematId);
+    List<Zgloszenie> findByGrupaId(Long grupaId);
     List<Zgloszenie> findByStudentId(Long studentId);
     List<Zgloszenie> findByPromotorId(Long promotorId);
-}
+}

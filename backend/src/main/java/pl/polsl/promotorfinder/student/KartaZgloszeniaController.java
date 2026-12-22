@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import pl.polsl.promotorfinder.auth.Uzytkownik;
+import pl.polsl.promotorfinder.harmonogram.HarmonogramService;
 import pl.polsl.promotorfinder.promotor.Promotor;
 import pl.polsl.promotorfinder.promotor.RecenzentService;
 import pl.polsl.promotorfinder.promotor.Temat;
@@ -29,17 +30,20 @@ public class KartaZgloszeniaController {
     private final ZgloszenieRepository zgloszenieRepository;
     private final TematRepository tematRepository;
     private final RecenzentService recenzentService;
+    private final HarmonogramService harmonogramService;
 
     public KartaZgloszeniaController(
             KartaZgloszeniaRepository kartaRepository,
             ZgloszenieRepository zgloszenieRepository,
             TematRepository tematRepository,
-            RecenzentService recenzentService
+            RecenzentService recenzentService,
+            HarmonogramService harmonogramService
     ) {
         this.kartaRepository = kartaRepository;
         this.zgloszenieRepository = zgloszenieRepository;
         this.tematRepository = tematRepository;
         this.recenzentService = recenzentService;
+        this.harmonogramService = harmonogramService;
     }
 
     public record RecenzentKartyRequest(Long recenzentId) {}
@@ -55,7 +59,12 @@ public class KartaZgloszeniaController {
     }
 
     @PatchMapping("/{id}/decyzja")
-    public KartaZgloszenia zapiszDecyzje(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+    public KartaZgloszenia zapiszDecyzje(
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, String> body,
+            @AuthenticationPrincipal Uzytkownik user
+    ) {
+     harmonogramService.wymagajAkceptacji(user);
      KartaZgloszenia karta = kartaRepository.findById(id)
                .orElseThrow(() -> new RuntimeException("Nie znaleziono karty o ID: " + id));
 
@@ -75,6 +84,7 @@ public class KartaZgloszeniaController {
             @RequestBody RecenzentKartyRequest req,
             @AuthenticationPrincipal Uzytkownik user
     ) {
+        harmonogramService.wymagajAkceptacji(user);
         KartaZgloszenia karta = kartaRepository.findById(id).orElse(null);
         if (karta == null) {
             return blad(HttpStatus.NOT_FOUND, "Nie znaleziono karty.");
@@ -128,7 +138,11 @@ public class KartaZgloszeniaController {
     }
 
     @PostMapping
-    public KartaZgloszenia utworzKarte(@RequestBody KartaZgloszenia karta) {
+    public KartaZgloszenia utworzKarte(
+            @RequestBody KartaZgloszenia karta,
+            @AuthenticationPrincipal Uzytkownik user
+    ) {
+        harmonogramService.wymagajSkladaniaKart(user);
         return kartaRepository.save(karta);
     }
 
@@ -188,4 +202,4 @@ public class KartaZgloszeniaController {
     private String nvl(String s) {
         return s != null ? s : "-";
     }
-}
+}

@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { studentApi } from "../../api/studentApi";
 import type { Promotor } from "../../api/studentApi";
+import type { StopienTematu } from "../../api/promotorApi";
+import { formatPromoterName } from "../../api/adminApi";
+import { STOPIEN_INFO, STOPNIE, toStopien } from "./stopnie";
 import { useStudent } from "./StudentContext";
 
 export default function StudentPanel() {
@@ -14,12 +17,11 @@ export default function StudentPanel() {
 
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedDepartment, setSelectedDepartment] = useState("all");
-    const [studentDegree, setStudentDegree] = useState<"inż" | "mgr">("inż");
+    const [studentDegree, setStudentDegree] = useState<StopienTematu>("inż");
 
     useEffect(() => {
-        if (currentStudent?.stopien === "inż" || currentStudent?.stopien === "mgr") {
-            setStudentDegree(currentStudent.stopien);
-        }
+        const stopien = toStopien(currentStudent?.stopien);
+        if (stopien) setStudentDegree(stopien);
     }, [currentStudent?.stopien]);
 
     useEffect(() => {
@@ -48,15 +50,15 @@ export default function StudentPanel() {
     }, []);
 
     const filteredPromoters = promoters.filter((promoter) => {
-        const fullName = `${promoter.imie} ${promoter.nazwisko}`.toLowerCase();
-        const matchesSearch =
-            fullName.includes(searchTerm.toLowerCase()) ||
-            promoter.tytul.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSearch = formatPromoterName(promoter)
+            .toLowerCase()
+            .includes(searchTerm.toLowerCase());
         const matchesDept =
             selectedDepartment === "all" || promoter.katedra === selectedDepartment;
         return matchesSearch && matchesDept;
     });
 
+    const { pierwszyStopien } = STOPIEN_INFO[studentDegree];
     const departments = Array.from(new Set(promoters.map((p) => p.katedra)));
 
     if (loading) {
@@ -93,7 +95,7 @@ export default function StudentPanel() {
                                 Kierunek: {currentStudent.kierunek}
                             </span>
                             <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
-                                Stopień: {currentStudent.stopien === "inż" ? "I st. (inż.)" : "II st. (mgr)"}
+                                Stopień: {STOPIEN_INFO[currentStudent.stopien]?.przelacznik ?? currentStudent.stopien}
                             </span>
                             <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
                                 Forma: {currentStudent.forma}
@@ -104,28 +106,20 @@ export default function StudentPanel() {
 
                 {/* Segmentowy przełącznik stopnia */}
                 <div className="inline-flex items-center bg-slate-200/70 p-1 rounded-lg self-start">
-                    <button
-                        type="button"
-                        onClick={() => setStudentDegree("inż")}
-                        className={`px-3.5 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${
-                            studentDegree === "inż"
-                                ? "bg-white text-blue-700 shadow-xs"
-                                : "text-slate-600 hover:text-slate-900"
-                        }`}
-                    >
-                        Inżynierskie (I st.)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setStudentDegree("mgr")}
-                        className={`px-3.5 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${
-                            studentDegree === "mgr"
-                                ? "bg-white text-blue-700 shadow-xs"
-                                : "text-slate-600 hover:text-slate-900"
-                        }`}
-                    >
-                        Magisterskie (II st.)
-                    </button>
+                    {STOPNIE.map((stopien) => (
+                        <button
+                            key={stopien}
+                            type="button"
+                            onClick={() => setStudentDegree(stopien)}
+                            className={`px-3.5 py-1.5 rounded-md text-sm font-medium transition-all cursor-pointer ${
+                                studentDegree === stopien
+                                    ? "bg-white text-blue-700 shadow-xs"
+                                    : "text-slate-600 hover:text-slate-900"
+                            }`}
+                        >
+                            {STOPIEN_INFO[stopien].przelacznik}
+                        </button>
+                    ))}
                 </div>
             </div>
 
@@ -157,11 +151,10 @@ export default function StudentPanel() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredPromoters.map((promoter) => {
                     const availableCount =
-                        studentDegree === "inż" ? promoter.inzWolne : promoter.mgrWolne;
+                        pierwszyStopien ? promoter.inzWolne : promoter.mgrWolne;
                     const totalCount =
-                        studentDegree === "inż" ? promoter.inzWszystkie : promoter.mgrWszystkie;
+                        pierwszyStopien ? promoter.inzWszystkie : promoter.mgrWszystkie;
 
-                    const fullName = `${promoter.imie} ${promoter.nazwisko}`;
                     const initials = `${promoter.imie?.[0] ?? ""}${promoter.nazwisko?.[0] ?? ""}`.toUpperCase();
 
                     return (
@@ -175,8 +168,9 @@ export default function StudentPanel() {
                                         {initials}
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-xs font-medium text-blue-600">{promoter.tytul}</p>
-                                        <h3 className="text-base font-bold text-slate-900 truncate">{fullName}</h3>
+                                        <h3 className="text-base font-bold text-slate-900">
+                                            {formatPromoterName(promoter)}
+                                        </h3>
                                         <p className="text-xs text-slate-500 mt-0.5">{promoter.katedra}</p>
                                     </div>
                                 </div>
@@ -192,7 +186,7 @@ export default function StudentPanel() {
 
                                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-sm">
                                     <span className="text-slate-600">
-                                        Miejsca ({studentDegree === "inż" ? "inż." : "mgr"}):
+                                        Miejsca ({STOPIEN_INFO[studentDegree].krotko}):
                                     </span>
                                     <span
                                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
@@ -226,4 +220,4 @@ export default function StudentPanel() {
             )}
         </div>
     );
-}
+}

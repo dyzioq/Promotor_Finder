@@ -1,6 +1,54 @@
-import { useState } from "react";
-import { INITIAL_ALLOCATION_TOPICS } from "./mockData";
-import type { AllocationStatus, AllocationTopic, TopicApplicant } from "./mockData";
+import { useEffect, useState } from "react";
+import { przydzialApi, type StanPrzydzialu, type TematPrzydzialu } from "../../api/przydzialApi";
+import NieprzydzieleniStudenci from "./NieprzydzieleniStudenci";
+import WolneMiejsca from "./WolneMiejsca";
+
+type AllocationStatus = "pending" | "resolved" | "tie";
+
+interface TopicApplicant {
+    id: string;
+    studentId: number;
+    type: "group" | "student";
+    name: string;
+    members: string[];
+    memberGpas: number[]; // Średnie wszystkich członków (do porównywania kolejnych par)
+    averageGpa: number; // Średnia arytmetyczna członków
+    submittedAt: string;
+}
+
+interface AllocationTopic extends TematPrzydzialu {
+    applicants: TopicApplicant[];
+    winnerId: string | null;
+    tiedIds: string[];
+    resolutionNote?: string;
+    status: AllocationStatus;
+}
+
+interface Tie {
+    tiedIds: string[];
+    note: string;
+}
+
+function toAllocationTopic(temat: TematPrzydzialu, tie: Tie | undefined): AllocationTopic {
+    const winnerId = temat.przydzieloneZgloszenieId;
+    return {
+        ...temat,
+        applicants: temat.kandydaci.map((k) => ({
+            id: String(k.zgloszenieId),
+            studentId: k.studentId,
+            type: k.grupa ? "group" : "student",
+            name: k.nazwa,
+            members: k.czlonkowie.map((c) => `${c.nazwa} (${c.srednia.toFixed(2)})`),
+            memberGpas: k.czlonkowie.map((c) => c.srednia),
+            averageGpa: k.srednia,
+            submittedAt: k.data ? new Date(k.data).toLocaleString("pl-PL") : "—",
+        })),
+        winnerId: winnerId !== null ? String(winnerId) : null,
+        tiedIds: winnerId === null && tie ? tie.tiedIds : [],
+        resolutionNote: winnerId === null ? tie?.note : undefined,
+        status: winnerId !== null ? "resolved" : tie ? "tie" : "pending",
+    };
+}
 
 // Zwraca średnie członków posortowane malejąco
 function getSortedGpas(applicant: TopicApplicant): number[] {
@@ -23,18 +71,16 @@ function compareApplicants(a: TopicApplicant, b: TopicApplicant): number {
 
 // Algorytm rozstrzygania konkursu z dogrywką po kolejnych parach średnich
 function resolveTopicAllocation(applicants: TopicApplicant[]): {
-    status: AllocationStatus;
     winnerId: string | null;
     tiedIds: string[];
     resolutionNote: string;
 } {
     if (applicants.length === 0) {
-        return { status: "pending", winnerId: null, tiedIds: [], resolutionNote: "" };
+        return { winnerId: null, tiedIds: [], resolutionNote: "" };
     }
 
     if (applicants.length === 1) {
         return {
-            status: "resolved",
             winnerId: applicants[0].id,
             tiedIds: [],
             resolutionNote: "Jedyny kandydat na ten temat.",
@@ -50,12 +96,11 @@ function resolveTopicAllocation(applicants: TopicApplicant[]): {
 
         if (pairIndex >= maxComparablePairs) {
             return {
-                status: "tie",
                 winnerId: null,
                 tiedIds: contenders.map((c) => c.id),
                 resolutionNote: `Remis po porównaniu ${maxComparablePairs} ${
                     maxComparablePairs === 1 ? "pary" : "par"
-                } średnich — wymagana ręczna decyzja promotora.`,
+                } średnich — wymagana ręczna decyzja.`,
             };
         }
 
@@ -74,7 +119,6 @@ function resolveTopicAllocation(applicants: TopicApplicant[]): {
                     : `Rozstrzygnięto automatycznie w ${pairIndex + 1}. parze średnich (${bestGpaInPair.toFixed(2)}).`;
 
             return {
-                status: "resolved",
                 winnerId: contenders[0].id,
                 tiedIds: [],
                 resolutionNote: note,
@@ -84,71 +128,120 @@ function resolveTopicAllocation(applicants: TopicApplicant[]): {
         pairIndex++;
     }
 
-    return { status: "pending", winnerId: null, tiedIds: [], resolutionNote: "" };
+    return { winnerId: null, tiedIds: [], resolutionNote: "" };
+}
+
+const DEGREE_LABEL: Record<string, string> = {
+    "inż": "Inżynierska",
+    lic: "Licencjacka",
+    mgr: "Magisterska",
+};
+
+function errorText(err: unknown): string {
+    return err instanceof Error ? err.message : "Nie udało się zapisać przydziału.";
 }
 
 export default function AdminAllocation() {
-    const [topics, setTopics] = useState<AllocationTopic[]>(INITIAL_ALLOCATION_TOPICS);
+    const [stan, setStan] = useState<StanPrzydzialu | null>(null);
+    const [ties, setTies] = useState<Record<number, Tie>>({});
     const [filter, setFilter] = useState<"all" | "contested" | AllocationStatus>("all");
+    const [busy, setBusy] = useState(false);
+    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+        null
+    );
 
-    const handleRunAllocation = () => {
-        setTopics((prev) =>
-            prev.map((topic) => {
-                const result = resolveTopicAllocation(topic.applicants);
-                return {
-                    ...topic,
-                    status: result.status,
-                    winnerId: result.winnerId,
-                    tiedIds: result.tiedIds,
-                    resolutionNote: result.resolutionNote,
-                };
-            })
+    useEffect(() => {
+        przydzialApi
+            .getStan()
+            .then(setStan)
+            .catch((err) => setFeedback({ type: "error", text: errorText(err) }));
+    }, []);
+
+    if (!stan) {
+        return (
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                {feedback ? feedback.text : "Ładowanie przydziału..."}
+            </div>
+        );
+    }
+
+    const topics = stan.tematy.map((t) => toAllocationTopic(t, ties[t.id]));
+
+    const runAction = async (action: () => Promise<StanPrzydzialu>, successText: string) => {
+        setBusy(true);
+        setFeedback(null);
+        try {
+            setStan(await action());
+            setFeedback({ type: "success", text: successText });
+        } catch (err) {
+            setFeedback({ type: "error", text: errorText(err) });
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const handleRunAllocation = async () => {
+        const open = topics.filter((t) => t.status !== "resolved" && t.applicants.length > 0);
+        if (open.length === 0) {
+            setFeedback({ type: "success", text: "Brak nierozstrzygniętych tematów z kandydatami." });
+            return;
+        }
+        if (!confirm(`Rozstrzygnąć ${open.length} tematów i zapisać przydział?`)) return;
+
+        setBusy(true);
+        setFeedback(null);
+        const newTies: Record<number, Tie> = {};
+        const errors: string[] = [];
+        let assigned = 0;
+
+        for (const topic of open) {
+            const result = resolveTopicAllocation(topic.applicants);
+            const winner = topic.applicants.find((a) => a.id === result.winnerId);
+            if (!winner) {
+                newTies[topic.id] = { tiedIds: result.tiedIds, note: result.resolutionNote };
+                continue;
+            }
+            try {
+                setStan(await przydzialApi.przydziel(topic.id, winner.studentId));
+                assigned++;
+            } catch (err) {
+                errors.push(`„${topic.tytul}”: ${errorText(err)}`);
+            }
+        }
+
+        setTies(newTies);
+        const summary = `Przydzielono: ${assigned}, remisy: ${Object.keys(newTies).length}, nieudane: ${errors.length}.`;
+        setFeedback({
+            type: errors.length > 0 ? "error" : "success",
+            text: [summary, ...errors].join(" "),
+        });
+        setBusy(false);
+    };
+
+    const handleManualPick = (topic: AllocationTopic, applicant: TopicApplicant) => {
+        if (
+            topic.winnerId &&
+            !confirm(`Temat jest już przydzielony. Zmienić przydział na: ${applicant.name}?`)
+        ) {
+            return;
+        }
+        runAction(
+            () => przydzialApi.przydziel(topic.id, applicant.studentId),
+            `Przydzielono temat „${topic.tytul}”: ${applicant.name}.`
         );
     };
 
-    const handleManualPick = (topicId: number, applicantId: string) => {
-        setTopics((prev) =>
-            prev.map((topic) =>
-                topic.id === topicId
-                    ? {
-                        ...topic,
-                        winnerId: applicantId,
-                        tiedIds: [],
-                        status: "resolved",
-                        resolutionNote: "Zwycięzca wskazany ręcznie przez promotora.",
-                    }
-                    : topic
-            )
-        );
-    };
-
-    const handleReset = () => {
-        setTopics((prev) =>
-            prev.map((topic) => ({
-                ...topic,
-                winnerId: null,
-                tiedIds: [],
-                resolutionNote: undefined,
-                status: "pending",
-            }))
+    const handleWithdraw = (topic: AllocationTopic) => {
+        if (!confirm(`Cofnąć przydział tematu „${topic.tytul}”?`)) return;
+        runAction(
+            () => przydzialApi.cofnij(Number(topic.winnerId)),
+            `Cofnięto przydział tematu „${topic.tytul}”.`
         );
     };
 
     const resolvedCount = topics.filter((t) => t.status === "resolved").length;
     const tieCount = topics.filter((t) => t.status === "tie").length;
     const pendingCount = topics.filter((t) => t.status === "pending").length;
-
-    const rejectedApplicants = topics
-        .filter((t) => t.status === "resolved" && t.winnerId)
-        .flatMap((t) =>
-            t.applicants
-                .filter((a) => a.id !== t.winnerId)
-                .map((a) => ({
-                    ...a,
-                    lostTopicTitle: t.title,
-                    degreeType: t.degreeType,
-                }))
-        );
 
     const filteredTopics = topics.filter((t) => {
         if (filter === "all") return true;
@@ -163,27 +256,33 @@ export default function AdminAllocation() {
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Konkurs Średnich i Przydział Tematów</h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Przy remisie system automatycznie porównuje kolejne pary średnich (do liczebności mniejszej grupy), a nierozstrzygnięte remisy przekazuje promotorowi.
+                        Przy remisie system automatycznie porównuje kolejne pary średnich (do liczebności mniejszej grupy), a nierozstrzygnięte remisy zostawia do ręcznej decyzji.
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 self-start md:self-center">
                     <button
                         type="button"
+                        disabled={busy}
                         onClick={handleRunAllocation}
-                        className="px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-colors cursor-pointer shadow-xs"
+                        className="disabled:opacity-50 px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-colors cursor-pointer shadow-xs"
                     >
                         🏆 Uruchom automatyczny przydział
                     </button>
-                    <button
-                        type="button"
-                        onClick={handleReset}
-                        className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition-colors cursor-pointer"
-                    >
-                        ↺ Resetuj
-                    </button>
                 </div>
             </div>
+
+            {feedback && (
+                <div
+                    className={`p-3.5 rounded-xl border text-sm ${
+                        feedback.type === "success"
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : "bg-rose-50 border-rose-200 text-rose-800"
+                    }`}
+                >
+                    {feedback.text}
+                </div>
+            )}
 
             {/* Kafelki podsumowania */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -200,7 +299,7 @@ export default function AdminAllocation() {
                 </div>
 
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
-                    <div className="text-xs font-medium text-slate-500">Remisy dla promotora</div>
+                    <div className="text-xs font-medium text-slate-500">Remisy do decyzji</div>
                     <div className={`text-2xl font-bold mt-1 ${tieCount > 0 ? "text-amber-600" : "text-slate-900"}`}>
                         {tieCount}
                     </div>
@@ -208,9 +307,9 @@ export default function AdminAllocation() {
                 </div>
 
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
-                    <div className="text-xs font-medium text-slate-500">Tura dodatkowa</div>
-                    <div className="text-2xl font-bold text-rose-600 mt-1">{rejectedApplicants.length}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">Kandydaci bez przydziału</div>
+                    <div className="text-xs font-medium text-slate-500">Studenci bez przydziału</div>
+                    <div className="text-2xl font-bold text-rose-600 mt-1">{stan.nieprzydzieleni.length}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">Do tury dodatkowej</div>
                 </div>
             </div>
 
@@ -264,22 +363,22 @@ export default function AdminAllocation() {
                                     <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span
                         className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                            topic.degreeType === "inż"
-                                ? "bg-blue-50 text-blue-700"
-                                : "bg-purple-50 text-purple-700"
+                            topic.stopien === "mgr"
+                                ? "bg-purple-50 text-purple-700"
+                                : "bg-blue-50 text-blue-700"
                         }`}
                     >
-                      {topic.degreeType === "inż" ? "Inżynierska" : "Magisterska"}
+                      {DEGREE_LABEL[topic.stopien] ?? topic.stopien}
                     </span>
                                         <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
-                      {topic.isGroup ? "👥 Grupowa" : "👤 Indywidualna"}
+                      {topic.grupowy ? `👥 Grupowa (${topic.minOsob}–${topic.maxOsob} os.)` : "👤 Indywidualna"}
                     </span>
                                         <span className="text-xs text-slate-500">
                       Chętnych: <strong>{topic.applicants.length}</strong>
                     </span>
                                     </div>
-                                    <h3 className="text-base font-bold text-slate-900">{topic.title}</h3>
-                                    <p className="text-xs text-slate-500 mt-0.5">Promotor: {topic.promoterName}</p>
+                                    <h3 className="text-base font-bold text-slate-900">{topic.tytul}</h3>
+                                    <p className="text-xs text-slate-500 mt-0.5">Promotor: {topic.promotor}</p>
                                 </div>
 
                                 <div>
@@ -295,7 +394,7 @@ export default function AdminAllocation() {
                                     )}
                                     {topic.status === "tie" && (
                                         <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold">
-                      ⚠️ Remis – decyzja promotora
+                      ⚠️ Remis – wymagana decyzja
                     </span>
                                     )}
                                 </div>
@@ -322,13 +421,20 @@ export default function AdminAllocation() {
                                     <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
                                         <th className="px-6 py-2.5 font-semibold">Kandydat / Skład</th>
                                         <th className="px-6 py-2.5 font-semibold">
-                                            {topic.isGroup ? "Kolejne średnie (malejąco)" : "Średnia ocen"}
+                                            {topic.grupowy ? "Kolejne średnie (malejąco)" : "Średnia ocen"}
                                         </th>
                                         <th className="px-6 py-2.5 font-semibold">Data zgłoszenia</th>
                                         <th className="px-6 py-2.5 font-semibold text-right">Decyzja</th>
                                     </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
+                                    {sortedApplicants.length === 0 && (
+                                        <tr>
+                                            <td colSpan={4} className="px-6 py-3.5 text-xs text-slate-500">
+                                                Brak zgłoszeń na ten temat.
+                                            </td>
+                                        </tr>
+                                    )}
                                     {sortedApplicants.map((app) => {
                                         const isWinner = topic.winnerId === app.id;
                                         const isLost = topic.status === "resolved" && !isWinner;
@@ -382,6 +488,11 @@ export default function AdminAllocation() {
                                   {gpa.toFixed(2)}
                                 </span>
                                                         ))}
+                                                        {app.type === "group" && (
+                                                            <span className="text-xs text-slate-500">
+                                                                śr. grupy {app.averageGpa.toFixed(2)}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-3.5 text-xs text-slate-500">{app.submittedAt}</td>
@@ -389,17 +500,25 @@ export default function AdminAllocation() {
                                                     {!isWinner ? (
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleManualPick(topic.id, app.id)}
-                                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                                            disabled={busy}
+                                                            onClick={() => handleManualPick(topic, app)}
+                                                            className={`disabled:opacity-50 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                                                                 isTied
                                                                     ? "bg-amber-500 hover:bg-amber-600 text-white"
                                                                     : "border border-slate-300 text-slate-700 hover:bg-slate-100"
                                                             }`}
                                                         >
-                                                            {isTied ? "Wskaż jako promotor" : "Przyznaj ręcznie"}
+                                                            Przyznaj ręcznie
                                                         </button>
                                                     ) : (
-                                                        <span className="text-xs font-semibold text-emerald-700">Wybrany</span>
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() => handleWithdraw(topic)}
+                                                            className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-300 text-rose-700 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            Cofnij przydział
+                                                        </button>
                                                     )}
                                                 </td>
                                             </tr>
@@ -419,29 +538,20 @@ export default function AdminAllocation() {
                 )}
             </div>
 
-            {/* Podsumowanie kandydatów do tury dodatkowej */}
-            {rejectedApplicants.length > 0 && (
-                <section className="bg-white rounded-xl border border-rose-200 p-6 shadow-xs space-y-3">
-                    <h2 className="text-base font-bold text-slate-900">
-                        Kandydaci bez przydziału – do tury dodatkowej ({rejectedApplicants.length})
-                    </h2>
-                    <ul className="divide-y divide-slate-100 text-sm">
-                        {rejectedApplicants.map((app) => (
-                            <li key={app.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <strong className="text-slate-900">{app.name}</strong>{" "}
-                                    <span className="text-xs text-slate-500">
-                    (Średnia max: {app.effectiveGpa.toFixed(2)}, {app.degreeType})
-                  </span>
-                                </div>
-                                <span className="text-xs text-slate-500">
-                  Nieprzyznany temat: <em>{app.lostTopicTitle}</em>
-                </span>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
+            <NieprzydzieleniStudenci
+                stan={stan}
+                busy={busy}
+                onAssign={(temat, student) =>
+                    runAction(
+                        () => przydzialApi.przydziel(temat.id, student.id),
+                        `Przydzielono temat „${temat.tytul}”: ${
+                            temat.grupowy && student.grupa ? student.grupa : student.nazwa
+                        }.`
+                    )
+                }
+            />
+
+            <WolneMiejsca miejsca={stan.miejsca} />
         </div>
     );
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { studentApi, mapBackendGroup } from "../../api/studentApi";
+import { harmonogramApi } from "../../api/harmonogramApi";
 import { useAuth } from "../auth/AuthContext";
 import type {
     StudentApi,
@@ -27,13 +28,21 @@ interface StudentContextType {
     loadingGroup: boolean;
     selectedTopicId: number | null;
     selectedZgloszenieId: number | null;
-    selectTopic: (topicId: number, promotorId?: number) => Promise<void>;
+    /** Zwraca false, gdy serwer odrzucił zapis (użytkownik widzi powód). */
+    selectTopic: (topicId: number) => Promise<boolean>;
     cancelTopicSelection: () => Promise<void>;
     requests: PromoterRequest[];
     sendRequest: (
         req: Omit<PromoterRequest, "id" | "createdAt" | "status" | "promoterReply">
-    ) => Promise<void>;
+    ) => Promise<boolean>;
+    /** Czy trwa Etap 2 (tworzenie grup i zapisy). */
+    enrollmentOpen: boolean;
     generateApplicationCardPdf: (payload: ApplicationCardPayload) => Promise<void>;
+}
+
+function showError(err: unknown, fallback: string) {
+    console.error(fallback, err);
+    alert(err instanceof Error ? err.message : fallback);
 }
 
 const StudentContext = createContext<StudentContextType | undefined>(undefined);
@@ -48,6 +57,16 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
     const [selectedZgloszenieId, setSelectedZgloszenieId] = useState<number | null>(null);
     const [requests, setRequests] = useState<PromoterRequest[]>([]);
+    const [enrollmentOpen, setEnrollmentOpen] = useState(true);
+
+    useEffect(() => {
+        harmonogramApi
+            .getHarmonogram()
+            .then((h) =>
+                setEnrollmentOpen(!h.wymuszajEtapy || h.aktualnyEtap === "ETAP_2_ZAPISY")
+            )
+            .catch(() => {}); // bez harmonogramu decyduje serwer
+    }, []);
 
     useEffect(() => {
         if (!user?.studentId) {
@@ -114,53 +133,41 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         };
     }, [user?.studentId]);
 
-    const selectTopic = async (topicId: number, promotorId = 1) => {
-        setSelectedTopicId(topicId);
-        if (!currentStudent) return;
-
-        // Średnia średnich członków grupy (lub średnia indywidualna)
-        const effectiveGpa =
-            group && group.members.length > 0
-                ? Number(
-                    (
-                        group.members.reduce((sum, m) => sum + m.gpa, 0) /
-                        group.members.length
-                    ).toFixed(2)
-                )
-                : currentStudent.srednia;
+    const selectTopic = async (topicId: number) => {
+        if (!currentStudent) return false;
 
         try {
+            // Grupę i średnią ustala serwer na podstawie tematu
             const saved = await studentApi.createZgloszenie({
                 tematId: topicId,
-                promotorId,
                 studentId: currentStudent.id,
-                grupaId: group ? group.id : null,
-                srednia: effectiveGpa,
             });
+            setSelectedTopicId(topicId);
             setSelectedZgloszenieId(saved.id);
+            return true;
         } catch (err) {
-            console.error("Błąd zapisu zgłoszenia:", err);
+            showError(err, "Nie udało się zapisać na temat.");
+            return false;
         }
     };
 
     const cancelTopicSelection = async () => {
-        const idToDelete = selectedZgloszenieId;
-        setSelectedTopicId(null);
-        setSelectedZgloszenieId(null);
-
-        if (idToDelete) {
+        if (selectedZgloszenieId) {
             try {
-                await studentApi.deleteZgloszenie(idToDelete);
+                await studentApi.deleteZgloszenie(selectedZgloszenieId);
             } catch (err) {
-                console.error("Błąd usuwania zgłoszenia:", err);
+                showError(err, "Nie udało się zrezygnować z tematu.");
+                return;
             }
         }
+        setSelectedTopicId(null);
+        setSelectedZgloszenieId(null);
     };
 
     const sendRequest = async (
         req: Omit<PromoterRequest, "id" | "createdAt" | "status" | "promoterReply">
     ) => {
-        if (!currentStudent) return;
+        if (!currentStudent) return false;
 
         try {
             const newReq = await studentApi.createProsba(
@@ -169,8 +176,10 @@ export function StudentProvider({ children }: { children: ReactNode }) {
                 group ? group.id : null
             );
             setRequests((prev) => [newReq, ...prev]);
+            return true;
         } catch (err) {
-            console.error("Błąd wysyłania prośby:", err);
+            showError(err, "Nie udało się wysłać prośby.");
+            return false;
         }
     };
 
@@ -188,7 +197,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
             window.open(blobUrl, "_blank", "noopener,noreferrer");
             setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
         } catch (err) {
-            console.error("Błąd generowania Karty Zgłoszenia:", err);
+            showError(err, "Nie udało się wygenerować Karty Zgłoszenia.");
         }
     };
 
@@ -206,6 +215,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
                 cancelTopicSelection,
                 requests,
                 sendRequest,
+                enrollmentOpen,
                 generateApplicationCardPdf,
             }}
         >
@@ -220,4 +230,4 @@ export function useStudent() {
         throw new Error("useStudent musi być użyty wewnątrz StudentProvider");
     }
     return context;
-}
+}
