@@ -4,6 +4,8 @@ import { useStudent } from "./StudentContext";
 import type { PromoterRequest } from "./StudentContext";
 import { studentApi } from "../../api/studentApi";
 import type { Promotor, Temat, RankingEntry } from "../../api/studentApi";
+import { formatPromoterName } from "../../api/adminApi";
+import { STOPIEN_INFO, toStopien } from "./stopnie";
 
 export default function PromoterTopics() {
     const { promoterId } = useParams();
@@ -18,6 +20,7 @@ export default function PromoterTopics() {
         cancelTopicSelection,
         sendRequest,
         requests,
+        enrollmentOpen,
     } = useStudent();
 
     const [promoter, setPromoter] = useState<Promotor | null>(null);
@@ -33,9 +36,7 @@ export default function PromoterTopics() {
     const [requestMessage, setRequestMessage] = useState("");
 
     const studentDegree =
-        (searchParams.get("degree") as "inż" | "mgr") ||
-        currentStudent?.stopien ||
-        "inż";
+        toStopien(searchParams.get("degree")) ?? toStopien(currentStudent?.stopien) ?? "inż";
     const studentMajor = currentStudent?.kierunek;
     const id = Number(promoterId);
 
@@ -122,13 +123,17 @@ export default function PromoterTopics() {
         return "bez limitu";
     };
 
-    const getEnrollmentStatus = (topic: Temat): { canEnroll: boolean; reason?: string } => {
-        const isReservedForMe =
-            topic.zarezerwowany &&
-            Boolean(currentStudent?.email) &&
-            topic.zarezerwowanyDlaEmail === currentStudent?.email;
+    const isTopicReservedForMe = (topic: Temat) =>
+        topic.zarezerwowany &&
+        Boolean(currentStudent?.email) &&
+        topic.zarezerwowanyDlaEmail?.trim().toLowerCase() === currentStudent?.email.toLowerCase();
 
-        if (topic.zarezerwowany && !isReservedForMe) {
+    const getEnrollmentStatus = (topic: Temat): { canEnroll: boolean; reason?: string } => {
+        if (!enrollmentOpen) {
+            return { canEnroll: false, reason: "Zapisy na tematy są możliwe wyłącznie w Etapie 2." };
+        }
+
+        if (topic.zarezerwowany && !isTopicReservedForMe(topic)) {
             return { canEnroll: false, reason: "Temat jest zarezerwowany dla innego studenta/grupy." };
         }
 
@@ -166,7 +171,7 @@ export default function PromoterTopics() {
             );
             if (!confirmed) return;
         }
-        await selectTopic(topic.id, promoter.id);
+        if (!(await selectTopic(topic.id))) return;
         await refreshTopics();
         if (openRankingTopicId === topic.id) {
             await loadRanking(topic.id);
@@ -185,12 +190,14 @@ export default function PromoterTopics() {
         e.preventDefault();
         if (!requestMessage.trim()) return;
 
-        await sendRequest({
+        const sent = await sendRequest({
             promoterId: promoter.id,
             topicId: typeof requestFormTopicId === "number" ? requestFormTopicId : undefined,
             type: requestFormTopicId === "new" ? "new_topic_slot" : requestType,
             message: requestMessage,
         });
+
+        if (!sent) return;
 
         alert("Wiadomość została wysłana do promotora.");
         setRequestMessage("");
@@ -198,7 +205,7 @@ export default function PromoterTopics() {
     };
 
     const promoterRequests = requests.filter((r) => r.promoterId === promoter.id);
-    const promoterFullName = `${promoter.imie} ${promoter.nazwisko}`;
+    const promoterFullName = formatPromoterName(promoter);
 
     return (
         <div className="space-y-6">
@@ -212,15 +219,12 @@ export default function PromoterTopics() {
             {/* Nagłówek promotora */}
             <header className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-blue-600 p-6 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-                        {promoter.tytul}
-                    </p>
-                    <h1 className="text-2xl font-bold text-slate-900 mt-0.5">{promoterFullName}</h1>
+                    <h1 className="text-2xl font-bold text-slate-900">{promoterFullName}</h1>
                     <p className="text-sm text-slate-600 mt-1">{promoter.katedra}</p>
                     <div className="flex flex-wrap items-center gap-2.5 mt-3 text-xs">
                         <span className="text-slate-500">📧 {promoter.email}</span>
                         <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">
-                            Studia: {studentDegree === "inż" ? "Inżynierskie (I st.)" : "Magisterskie (II st.)"}
+                            Studia: {STOPIEN_INFO[studentDegree].przelacznik}
                         </span>
                         {studentMajor && (
                             <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
@@ -282,10 +286,7 @@ export default function PromoterTopics() {
 
                 {topics.map((topic) => {
                     const isSelectedByMe = selectedTopicId === topic.id;
-                    const isReservedForMe =
-                        topic.zarezerwowany &&
-                        Boolean(currentStudent?.email) &&
-                        topic.zarezerwowanyDlaEmail === currentStudent?.email;
+                    const isReservedForMe = isTopicReservedForMe(topic);
                     const { canEnroll, reason } = getEnrollmentStatus(topic);
 
                     return (
@@ -383,7 +384,7 @@ export default function PromoterTopics() {
                             {!canEnroll && reason && (
                                 <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center gap-2">
                                     <span>⚠️ {reason}</span>
-                                    {topic.grupowy && (
+                                    {topic.grupowy && enrollmentOpen && (
                                         <button
                                             onClick={() => navigate("/student/group")}
                                             className="font-semibold text-blue-700 underline hover:text-blue-900 cursor-pointer"
@@ -486,7 +487,7 @@ export default function PromoterTopics() {
                 {topics.length === 0 && (
                     <div className="bg-white rounded-xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
                         Ten promotor nie zgłosił żadnych tematów dla studiów{" "}
-                        {studentDegree === "inż" ? "inżynierskich" : "magisterskich"}
+                        {STOPIEN_INFO[studentDegree].naStudiach}
                         {studentMajor ? ` na kierunku ${studentMajor}` : ""}.
                     </div>
                 )}
@@ -510,4 +511,4 @@ export default function PromoterTopics() {
             )}
         </div>
     );
-}
+}

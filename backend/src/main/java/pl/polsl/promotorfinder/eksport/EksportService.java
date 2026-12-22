@@ -52,7 +52,8 @@ public class EksportService {
         String stopien() {
             if (temat != null && temat.getStopien() != null) return temat.getStopien();
             if (karta == null || karta.getTypPracy() == null) return null;
-            return RecenzentService.czyMagisterska(karta.getTypPracy()) ? "mgr" : "inż";
+            if (RecenzentService.czyMagisterska(karta.getTypPracy())) return "mgr";
+            return "LICENCJACKA".equals(karta.getTypPracy()) ? "lic" : "inż";
         }
 
         String kierunek() {
