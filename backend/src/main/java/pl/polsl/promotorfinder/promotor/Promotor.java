@@ -14,7 +14,7 @@ public class Promotor {
     private String imie;
     private String nazwisko;
     private String katedra;
-    private String domyslnyKierunek = "Informatyka";
+    private String domyslnyKierunek; // przypisuje admin
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean pps = false;
 

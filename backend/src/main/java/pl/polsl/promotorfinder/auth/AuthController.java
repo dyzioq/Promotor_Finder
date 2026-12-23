@@ -269,35 +269,20 @@ public class AuthController {
                 "admin123"
         ));
 
-        promotorRepository.findAll().stream()
-                .filter(p -> p.getEmail() != null && !p.getEmail().isBlank())
-                .findFirst()
-                .ifPresent(p -> accounts.add(new DevAccountDto(
-                        p.getPelnaNazwa() + " (Promotor)",
-                        "PROMOTOR",
-                        p.getEmail().trim().toLowerCase(),
-                        "promotor123"
-                )));
+        KontaTestowe.promotor(promotorRepository).ifPresent(p -> accounts.add(new DevAccountDto(
+                p.getPelnaNazwa() + " (Promotor)",
+                "PROMOTOR",
+                p.getEmail().trim().toLowerCase(),
+                KontaTestowe.HASLO_PROMOTORA
+        )));
 
-        accounts.add(new DevAccountDto(
-                "Marek Zając (INF inż.)",
+        KontaTestowe.studenci(studentRepository).forEach(k -> accounts.add(new DevAccountDto(
+                k.student().getImie() + " " + k.student().getNazwisko() + " (" + k.etykieta() + ")",
                 "STUDENT",
-                "marek.zajac@polsl.pl",
-                "student123"
-        ));
-        accounts.add(new DevAccountDto(
-                "Anna Kowalczyk (INF mgr)",
-                "STUDENT",
-                "anna.kowalczyk@polsl.pl",
-                "student123"
-        ));
-        accounts.add(new DevAccountDto(
-                "Weronika Jankowska (MAT inż.)",
-                "STUDENT",
-                "weronika.jankowska@polsl.pl",
-                "student123"
-        ));
+                k.student().getEmail().trim().toLowerCase(),
+                KontaTestowe.HASLO_STUDENTA
+        )));
 
         return accounts;
     }
-}
+}
