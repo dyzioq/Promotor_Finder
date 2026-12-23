@@ -9,6 +9,7 @@ import pl.polsl.promotorfinder.student.Student;
 import pl.polsl.promotorfinder.student.StudentRepository;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -29,8 +30,24 @@ public class AdminImportService {
 
     public record ImportResult(int added, int updated, int skipped, String message) {}
 
+    /** Kierunek, stopień i forma studiów odczytane z nazwy pliku, np. mat_lic.csv, inf_inz_ns.csv. */
+    public record MetaStudiow(String kierunek, String stopien, String forma) {}
+
+    public static MetaStudiow metaZNazwyPliku(String filename) {
+        String lower = filename.toLowerCase();
+        String kierunek = lower.contains("idisi") ? "IDiSI" : lower.contains("mat") ? "Matematyka" : "Informatyka";
+        String stopien = lower.contains("mgr") ? "mgr" : lower.contains("lic") ? "lic" : "inż";
+        String forma = lower.contains("_ns") || lower.contains("niestac") ? "niestacjonarne" : "stacjonarne";
+        return new MetaStudiow(kierunek, stopien, forma);
+    }
+
     public ImportResult importPromoters(MultipartFile file, int defaultInzLimit, int defaultMgrLimit) throws Exception {
-        List<List<String>> rows = readRows(file);
+        return importPromoters(file.getOriginalFilename(), file.getInputStream(), defaultInzLimit, defaultMgrLimit);
+    }
+
+    public ImportResult importPromoters(String filename, InputStream in, int defaultInzLimit, int defaultMgrLimit)
+            throws Exception {
+        List<List<String>> rows = readRows(filename, in);
         if (rows.size() < 2) {
             throw new IllegalArgumentException("Plik nie zawiera danych (wymagany nagłówek i co najmniej 1 wiersz).");
         }
@@ -81,13 +98,7 @@ public class AdminImportService {
             if (idxStopien >= 0) p.setTytul(getCell(row, idxStopien));
             p.setImie(getCell(row, idxImie));
             p.setNazwisko(getCell(row, idxNazwisko));
-            if (idxKatedra >= 0) {
-                String katedra = getCell(row, idxKatedra);
-                p.setKatedra(katedra);
-                if (isNew || p.getDomyslnyKierunek() == null || p.getDomyslnyKierunek().isBlank()) {
-                    p.setDomyslnyKierunek(katedra.toUpperCase().contains("RMS1") ? "Matematyka" : "Informatyka");
-                }
-            }
+            if (idxKatedra >= 0) p.setKatedra(getCell(row, idxKatedra));
             if (idxPps >= 0) p.setPps(parseBoolean(getCell(row, idxPps)));
             if (idxKk >= 0) p.setKierownikKatedry(parseBoolean(getCell(row, idxKk)));
 
@@ -112,7 +123,18 @@ public class AdminImportService {
             String forma,
             boolean replaceExisting
     ) throws Exception {
-        List<List<String>> rows = readRows(file);
+        return importStudents(file.getOriginalFilename(), file.getInputStream(), kierunek, stopien, forma, replaceExisting);
+    }
+
+    public ImportResult importStudents(
+            String filename,
+            InputStream in,
+            String kierunek,
+            String stopien,
+            String forma,
+            boolean replaceExisting
+    ) throws Exception {
+        List<List<String>> rows = readRows(filename, in);
         if (rows.size() < 2) {
             throw new IllegalArgumentException("Plik nie zawiera danych (wymagany nagłówek i co najmniej 1 wiersz).");
         }
@@ -194,21 +216,19 @@ public class AdminImportService {
         );
     }
 
-    private List<List<String>> readRows(MultipartFile file) throws Exception {
-        String filename = file.getOriginalFilename() != null
-                ? file.getOriginalFilename().toLowerCase()
-                : "";
+    private List<List<String>> readRows(String filename, InputStream in) throws Exception {
+        String name = filename != null ? filename.toLowerCase() : "";
 
-        if (filename.endsWith(".xlsx") || filename.endsWith(".xls")) {
-            return readExcelRows(file);
+        if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
+            return readExcelRows(in);
         }
-        return readCsvRows(file);
+        return readCsvRows(in);
     }
 
-    private List<List<String>> readCsvRows(MultipartFile file) throws Exception {
+    private List<List<String>> readCsvRows(InputStream in) throws Exception {
         List<List<String>> result = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+                new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             String delimiter = null;
             boolean firstLine = true;
@@ -232,10 +252,10 @@ public class AdminImportService {
         return result;
     }
 
-    private List<List<String>> readExcelRows(MultipartFile file) throws Exception {
+    private List<List<String>> readExcelRows(InputStream in) throws Exception {
         List<List<String>> result = new ArrayList<>();
         DataFormatter formatter = new DataFormatter();
-        try (Workbook wb = WorkbookFactory.create(file.getInputStream())) {
+        try (Workbook wb = WorkbookFactory.create(in)) {
             Sheet sheet = wb.getSheetAt(0);
             for (Row row : sheet) {
                 int lastCol = row.getLastCellNum();
@@ -282,4 +302,4 @@ public class AdminImportService {
     private boolean equalsIgnoreCase(String a, String b) {
         return a != null && b != null && a.equalsIgnoreCase(b);
     }
-}
+}
